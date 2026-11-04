@@ -28,14 +28,16 @@ class _SettingsPageState extends State<SettingsPage>
   bool get _isIOS => defaultTargetPlatform == TargetPlatform.iOS;
 
   Future<void> _reviewNativeConsent(
-      AiDataUse use, String dataType, String purpose) async {
+      AiDataUse use, String dataType, String purpose,
+      {AiProviderType? provider}) async {
+    final recipient = provider ?? widget.settings.provider;
     try {
-      await ServiceLocator().providerConsent.ensure(
-            widget.settings.provider,
+      await ServiceLocator().providerConsent.review(
+            recipient,
             use: use,
             dataType: dataType,
             purpose: purpose,
-            localEndpoint: widget.settings.provider == AiProviderType.localAi
+            localEndpoint: recipient == AiProviderType.localAi
                 ? '${widget.settings.localAiLlmUrl}|${widget.settings.localAiWhisperUrl}'
                 : null,
           );
@@ -68,6 +70,7 @@ class _SettingsPageState extends State<SettingsPage>
   late final TextEditingController _tonePromptCtrl;
   final ScrollController _appScrollController = ScrollController();
   final ScrollController _keyboardScrollController = ScrollController();
+  final ScrollController _floatingScrollController = ScrollController();
   final _xaiFormKey = GlobalKey<FormState>();
   final _storage = SecureStorageService();
   late final TabController _tabController;
@@ -98,7 +101,7 @@ class _SettingsPageState extends State<SettingsPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tabController = TabController(length: _isIOS ? 1 : 2, vsync: this);
+    _tabController = TabController(length: _isIOS ? 1 : 3, vsync: this);
     _openAiCtrl = TextEditingController(text: widget.settings.openAiKey);
     _geminiCtrl = TextEditingController(text: widget.settings.geminiKey);
     _anthropicCtrl = TextEditingController(text: widget.settings.anthropicKey);
@@ -134,6 +137,7 @@ class _SettingsPageState extends State<SettingsPage>
     _tabController.addListener(() {
       if (!_isIOS && _tabController.index == 1) {
         _refreshImeStatusBurst();
+      } else if (!_isIOS && _tabController.index == 2) {
         _refreshFloatingStatusOnly();
       }
     });
@@ -149,6 +153,7 @@ class _SettingsPageState extends State<SettingsPage>
     _tabController.dispose();
     _appScrollController.dispose();
     _keyboardScrollController.dispose();
+    _floatingScrollController.dispose();
     _openAiCtrl.dispose();
     _geminiCtrl.dispose();
     _anthropicCtrl.dispose();
@@ -920,18 +925,20 @@ class _SettingsPageState extends State<SettingsPage>
                         onPressed: () => _reviewNativeConsent(
                           AiDataUse.fileAudio,
                           'recorded audio files and filenames',
-                          'keyboard or floating transcription',
+                          'keyboard dictation transcription',
                         ),
-                        child: const Text('Review dictation audio sharing'),
+                        child: Text(
+                            'Review ${widget.settings.provider.brandName} keyboard audio sharing'),
                       ),
                       if (widget.settings.provider.supportsSummary)
                         TextButton(
                           onPressed: () => _reviewNativeConsent(
                             AiDataUse.text,
                             'dictated text, selected field text and custom prompts',
-                            'dictation formatting or keyboard rewriting',
+                            'keyboard dictation formatting or rewriting',
                           ),
-                          child: const Text('Review keyboard text sharing'),
+                          child: Text(
+                              'Review ${widget.settings.provider.brandName} keyboard text sharing'),
                         ),
                     ],
                     for (final provider in AiProviderType.values)
@@ -1079,11 +1086,12 @@ class _SettingsPageState extends State<SettingsPage>
     final status = _floatingStatus;
     final color = Theme.of(context).colorScheme;
     final enabled = widget.settings.floatingDictationEnabled;
+    final stt = widget.settings.floatingSttProvider;
+    final llm = widget.settings.floatingLlmProvider;
+    final postprocess = widget.settings.floatingPostprocessEnabled;
     final providerLabel = !enabled
-        ? 'Disabled'
-        : !widget.settings.provider.supportsFloatingDictation
-            ? '${widget.settings.provider.brandName}: floating dictation unsupported'
-            : '${widget.settings.provider.brandName}: ready after permissions';
+        ? 'Turn on to show a microphone in supported text fields.'
+        : 'Tap the floating microphone to dictate into other apps.';
 
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1098,7 +1106,7 @@ class _SettingsPageState extends State<SettingsPage>
               visualDensity: VisualDensity.compact,
               secondary: Icon(Icons.keyboard_voice, color: color.primary),
               title: Text(
-                'Floating Dictation',
+                'Show floating microphone',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               subtitle: Text(
@@ -1109,14 +1117,20 @@ class _SettingsPageState extends State<SettingsPage>
               ),
               value: enabled,
               onChanged: FloatingDictationService.isAndroid &&
-                      widget.settings.provider.supportsFloatingDictation
+                      stt.supportsFloatingDictation
                   ? (val) async {
                       widget.settings.setFloatingDictationEnabled(val);
+                      setState(() {});
                       await _storage.saveFloatingDictationEnabled(val);
                       await _syncAndRefreshFloatingStatus();
                     }
                   : null,
             ),
+            const Divider(height: 24),
+            Text('Set up on Android',
+                style: Theme.of(context).textTheme.titleSmall),
+            Text('Allow microphone, overlay and Accessibility access.',
+                style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
@@ -1154,7 +1168,7 @@ class _SettingsPageState extends State<SettingsPage>
                       : null,
                 ),
                 _StatusPill(
-                  label: widget.settings.provider.brandName,
+                  label: 'Dictation ready',
                   ok: status.configReady,
                   onPressed: FloatingDictationService.isAndroid
                       ? () async {
@@ -1172,6 +1186,116 @@ class _SettingsPageState extends State<SettingsPage>
                 ),
               ],
             ),
+            const Divider(height: 24),
+            Text('1 · Transcribe speech',
+                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text('Audio goes to the speech provider you choose.',
+                style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<AiProviderType>(
+              isExpanded: true,
+              key: ValueKey('floating-stt-${stt.name}'),
+              initialValue: stt.supportsFloatingDictation ? stt : null,
+              hint: const Text('Choose a transcription provider'),
+              decoration: const InputDecoration(
+                  labelText: 'Speech provider', border: OutlineInputBorder()),
+              items: [
+                for (final provider in AiProviderType.values)
+                  if (provider.supportsFloatingDictation)
+                    DropdownMenuItem(
+                        value: provider, child: Text(provider.brandName)),
+              ],
+              onChanged: (value) async {
+                if (value == null) return;
+                widget.settings.setFloatingSttProvider(value);
+                setState(() {});
+                await _storage.saveFloatingSttProvider(value);
+                await _syncAndRefreshFloatingStatus();
+              },
+            ),
+            TextButton(
+              onPressed: () => _reviewNativeConsent(
+                AiDataUse.fileAudio,
+                'recorded audio files and filenames',
+                'floating transcription',
+                provider: stt,
+              ),
+              child: Text('Review ${stt.brandName} audio sharing'),
+            ),
+            const Divider(height: 24),
+            Text('2 · Improve text (optional)',
+                style: Theme.of(context).textTheme.titleSmall),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Apply a text prompt'),
+              subtitle: Text(postprocess
+                  ? 'On: send the transcript to the text provider below, then apply your prompt.'
+                  : 'Off: insert the transcript as spoken. No text provider or prompt is used.'),
+              value: postprocess,
+              onChanged: (value) async {
+                widget.settings.setFloatingPostprocessEnabled(value);
+                setState(() {});
+                await _storage.saveFloatingPostprocessEnabled(value);
+                await _syncAndRefreshFloatingStatus();
+              },
+            ),
+            if (postprocess)
+              DropdownButtonFormField<AiProviderType>(
+                isExpanded: true,
+                key: ValueKey('floating-llm-${llm.name}'),
+                initialValue: llm.supportsSummary ? llm : null,
+                decoration: const InputDecoration(
+                    labelText: 'Text provider', border: OutlineInputBorder()),
+                hint: const Text('Choose a text provider'),
+                items: [
+                  for (final provider in AiProviderType.values)
+                    if (provider.supportsSummary)
+                      DropdownMenuItem(
+                          value: provider, child: Text(provider.brandName)),
+                ],
+                onChanged: (value) async {
+                  if (value == null) return;
+                  widget.settings.setFloatingLlmProvider(value);
+                  setState(() {});
+                  await _storage.saveFloatingLlmProvider(value);
+                  await _syncAndRefreshFloatingStatus();
+                },
+              ),
+            if (postprocess)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _openFloatingPromptDialog,
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Edit text prompt'),
+                  ),
+                ),
+              ),
+            if (postprocess)
+              Text('The prompt can format or rewrite dictated text.',
+                  style: Theme.of(context).textTheme.bodySmall),
+            if ((stt != AiProviderType.localAi &&
+                    widget.settings.apiKeyFor(stt).isEmpty) ||
+                (postprocess &&
+                    llm != AiProviderType.localAi &&
+                    widget.settings.apiKeyFor(llm).isEmpty))
+              TextButton(
+                onPressed: () => _tabController.animateTo(0),
+                child: const Text('Add provider API keys in App settings'),
+              ),
+            if (postprocess && llm.supportsSummary)
+              TextButton(
+                onPressed: () => _reviewNativeConsent(
+                  AiDataUse.text,
+                  'dictated text and custom prompt',
+                  'floating dictation postprocessing',
+                  provider: llm,
+                ),
+                child: Text('Review ${llm.brandName} text sharing'),
+              ),
           ],
         ),
       ),
@@ -1185,15 +1309,70 @@ class _SettingsPageState extends State<SettingsPage>
     if (!FloatingDictationService.isAndroid) {
       return 'Floating Dictation is Android only in v1';
     }
-    if (!widget.settings.provider.supportsFloatingDictation) {
-      return '${widget.settings.provider.brandName} does not support Floating Dictation.';
+    final stt = widget.settings.floatingSttProvider;
+    if (!stt.supportsFloatingDictation) {
+      return '${stt.brandName} does not support Floating Dictation.';
     }
-    if (status.configReady) return 'Provider settings are ready';
-    if (widget.settings.provider == AiProviderType.localAi) {
-      return 'Configure reachable Local AI LLM and Whisper endpoints first';
+    if (stt == AiProviderType.localAi) {
+      if (widget.settings.localAiWhisperUrl.trim().isEmpty) {
+        return 'Configure the Local AI speech endpoint in App settings';
+      }
+    } else if (widget.settings.apiKeyFor(stt).isEmpty) {
+      return 'Add the ${stt.brandName} API key in App settings';
     }
-    return 'Add the ${widget.settings.provider.brandName} API key above';
+    if (widget.settings.floatingPostprocessEnabled) {
+      final llm = widget.settings.floatingLlmProvider;
+      if (!llm.supportsSummary) {
+        return 'Choose a text provider for the optional prompt';
+      }
+      if (llm == AiProviderType.localAi) {
+        if (widget.settings.localAiLlmUrl.trim().isEmpty) {
+          return 'Configure the Local AI text endpoint in App settings';
+        }
+      } else if (widget.settings.apiKeyFor(llm).isEmpty) {
+        return 'Add the ${llm.brandName} text API key in App settings';
+      }
+    }
+    return status.configReady
+        ? 'Floating Dictation is ready'
+        : 'Check the selected provider models and endpoints';
   }
+
+  void _openFloatingPromptDialog() {
+    _openPromptDialog(
+      labelText: 'Floating Dictation text prompt',
+      initialText: widget.settings.dictationPrompt,
+      onSave: (value) async {
+        widget.settings.setDictationPrompt(value);
+        await _storage.saveDictationPrompt(value);
+        await _syncNativeInput();
+      },
+      onReset: () async {
+        await _storage.deleteDictationPrompt();
+        _resetDictationPromptToDefault();
+        await _syncNativeInput();
+      },
+    );
+  }
+
+  Widget _buildFloatingTab(BuildContext context) => SafeArea(
+        child: SingleChildScrollView(
+          controller: _floatingScrollController,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Floating Dictation',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text('Dictate into text fields in other apps.',
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              _buildFloatingDictationCard(context),
+            ],
+          ),
+        ),
+      );
 
   Widget _buildKeyboardTab(BuildContext context) {
     final status = _keyboardStatus;
@@ -1208,6 +1387,12 @@ class _SettingsPageState extends State<SettingsPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text('EchoScribe keyboard',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text('Type and use the keyboard microphone in any text field.',
+                style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -1227,16 +1412,17 @@ class _SettingsPageState extends State<SettingsPage>
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _StatusPill(
-                          label: 'Microphone',
-                          ok: status.microphoneGranted,
-                          onPressed: KeyboardImeService.isAndroid
-                              ? () async {
-                                  await Permission.microphone.request();
-                                  await _syncAndRefreshKeyboardStatus();
-                                }
-                              : null,
-                        ),
+                        if (voiceMode == 'echoscribe')
+                          _StatusPill(
+                            label: 'Microphone',
+                            ok: status.microphoneGranted,
+                            onPressed: KeyboardImeService.isAndroid
+                                ? () async {
+                                    await Permission.microphone.request();
+                                    await _syncAndRefreshKeyboardStatus();
+                                  }
+                                : null,
+                          ),
                         _StatusPill(
                           label: 'Keyboard on',
                           ok: status.imeEnabled,
@@ -1248,20 +1434,19 @@ class _SettingsPageState extends State<SettingsPage>
                                 }
                               : null,
                         ),
-                        _StatusPill(
-                          label: 'Provider ready',
-                          ok: providerReady,
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  _keyboardStatusMessage(status),
+                        if (voiceMode == 'echoscribe')
+                          _StatusPill(
+                            label: 'Speech provider',
+                            ok: providerReady,
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(_keyboardStatusMessage(status)),
+                                  duration: const Duration(milliseconds: 1400),
                                 ),
-                                duration: const Duration(milliseconds: 1400),
-                              ),
-                            );
-                          },
-                        ),
+                              );
+                            },
+                          ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -1314,11 +1499,11 @@ class _SettingsPageState extends State<SettingsPage>
                         segments: const [
                           ButtonSegment<String>(
                             value: 'qwerty',
-                            label: Text('QWERTY English'),
+                            label: Text('QWERTY'),
                           ),
                           ButtonSegment<String>(
                             value: 'qwertz',
-                            label: Text('QWERTZ Deutsch'),
+                            label: Text('QWERTZ'),
                           ),
                         ],
                         selected: {widget.settings.keyboardLayout},
@@ -1372,39 +1557,6 @@ class _SettingsPageState extends State<SettingsPage>
               ),
             ),
             const SizedBox(height: 8),
-            _buildFloatingDictationCard(context),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _openPromptDialog(
-                  labelText: 'Floating Dictation Prompt',
-                  initialText: widget.settings.dictationPrompt,
-                  onSave: (val) async {
-                    widget.settings.setDictationPrompt(val);
-                    await _storage.saveDictationPrompt(val);
-                    await _syncNativeInput();
-                  },
-                  onReset: () async {
-                    await _storage.deleteDictationPrompt();
-                    _resetDictationPromptToDefault();
-                    await _syncNativeInput();
-                  },
-                ),
-                icon: const Icon(Icons.keyboard_voice, size: 18),
-                label: const Text(
-                  'Dictation Prompt',
-                  style: TextStyle(fontSize: 13),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -1416,32 +1568,29 @@ class _SettingsPageState extends State<SettingsPage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Voice Mode',
+                      'Keyboard microphone',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment<String>(
-                            value: 'google',
-                            label: Text('Google Voice'),
-                            icon: Icon(Icons.mic_none, size: 18),
-                          ),
-                          ButtonSegment<String>(
-                            value: 'echoscribe',
-                            label: Text('EchoScribe STT'),
-                            icon: Icon(Icons.record_voice_over, size: 18),
-                          ),
-                        ],
-                        selected: {voiceMode},
-                        onSelectionChanged: (selected) {
-                          if (selected.isNotEmpty) {
-                            _setVoiceMode(selected.first);
-                          }
-                        },
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      key: ValueKey('keyboard-voice-$voiceMode'),
+                      initialValue: voiceMode,
+                      decoration: const InputDecoration(
+                        labelText: 'Keyboard microphone input',
+                        border: OutlineInputBorder(),
                       ),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'google',
+                            child: Text('Google voice typing')),
+                        DropdownMenuItem(
+                            value: 'echoscribe',
+                            child: Text('EchoScribe speech')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) _setVoiceMode(value);
+                      },
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -1449,7 +1598,7 @@ class _SettingsPageState extends State<SettingsPage>
                           ? (widget.settings.provider.supportsKeyboardDictation
                               ? 'Uses ${widget.settings.provider.brandName}'
                               : '${widget.settings.provider.brandName} unsupported')
-                          : 'Uses the system Google Voice input',
+                          : 'Uses Google voice typing for the keyboard microphone only.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -1494,6 +1643,7 @@ class _SettingsPageState extends State<SettingsPage>
                   'Haptic feedback',
                   style: TextStyle(fontSize: 14),
                 ),
+                subtitle: const Text('Vibrate when a keyboard key is pressed'),
                 value: widget.settings.hapticFeedbackEnabled,
                 onChanged: (val) {
                   widget.settings.setHapticFeedbackEnabled(val);
@@ -1515,6 +1665,8 @@ class _SettingsPageState extends State<SettingsPage>
                   'Sound feedback',
                   style: TextStyle(fontSize: 14),
                 ),
+                subtitle:
+                    const Text('Play a sound when a keyboard key is pressed'),
                 value: widget.settings.soundFeedbackEnabled,
                 onChanged: (val) {
                   widget.settings.setSoundFeedbackEnabled(val);
@@ -1537,7 +1689,7 @@ class _SettingsPageState extends State<SettingsPage>
                   style: TextStyle(fontSize: 14),
                 ),
                 subtitle: const Text(
-                  'Keys highlight when pressed',
+                  'Highlight a keyboard key when pressed',
                   style: TextStyle(fontSize: 12),
                 ),
                 value: widget.settings.opticalFeedbackEnabled,
@@ -1625,9 +1777,13 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           bottom: TabBar(
             controller: _tabController,
+            isScrollable: !_isIOS,
+            tabAlignment: _isIOS ? null : TabAlignment.start,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 8),
             tabs: [
               const Tab(text: 'App'),
               if (!_isIOS) const Tab(text: 'Keyboard'),
+              if (!_isIOS) const Tab(text: 'Floating Dictation'),
             ],
           ),
         ),
@@ -1636,6 +1792,7 @@ class _SettingsPageState extends State<SettingsPage>
           children: [
             _buildAppTab(context),
             if (!_isIOS) _buildKeyboardTab(context),
+            if (!_isIOS) _buildFloatingTab(context),
           ],
         ),
       ),

@@ -115,6 +115,82 @@ class ProviderConsentService extends ChangeNotifier {
     }
   }
 
+  /// Shows the current permission for a selected action, even when granted.
+  /// Reviewing alone never sends data or changes a saved permission.
+  Future<void> review(
+    AiProviderType provider, {
+    required AiDataUse use,
+    required String dataType,
+    required String purpose,
+    String? localEndpoint,
+  }) async {
+    if (!isRequired) return;
+    if (!await hasGrant(provider, use: use, localEndpoint: localEndpoint)) {
+      await ensure(provider,
+          use: use,
+          dataType: dataType,
+          purpose: purpose,
+          localEndpoint: localEndpoint);
+      return;
+    }
+    final request = ProviderConsentRequest(
+      provider: provider,
+      use: use,
+      destination: _destination(provider, localEndpoint),
+      dataType: dataType,
+      purpose: purpose,
+      disclosure: _disclosure(use),
+    );
+    final withdraw = await _showGrantedReviewDialog(request);
+    if (withdraw) await revoke(provider);
+  }
+
+  Future<bool> _showGrantedReviewDialog(ProviderConsentRequest request) async {
+    final context = navigatorKey.currentContext;
+    if (context == null || !context.mounted) {
+      throw const AppException('AI sharing permission cannot be shown.');
+    }
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text('Review AI sharing permission'),
+            content: SingleChildScrollView(
+              child: Text(
+                'Current permission: Allowed for ${request.use.label} with ${request.provider.brandName}.\n\n'
+                'Recipient: ${request.destination}\n\n'
+                'Data for this action: ${request.dataType}\n'
+                'Purpose: ${request.purpose}\n\n'
+                'This permission also covers future ${request.disclosure} to this provider. '
+                'Other data uses require separate permission.\n\n'
+                'Reviewing does not send data. Closing keeps the permission. '
+                'Withdrawing removes all AI sharing permissions for ${request.provider.brandName}; '
+                'content already sent cannot be recalled.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => launchUrl(
+                  Uri.parse('https://app.wean.de/echoscribe/privacy.html'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: const Text('Privacy policy'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Close'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(
+                    'Withdraw all ${request.provider.brandName} permissions'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _ensureOnce(
     AiProviderType provider, {
     required AiDataUse use,
@@ -214,12 +290,12 @@ class ProviderConsentService extends ChangeNotifier {
                         children: [
                           Text(
                             'Recipient: ${request.destination}\n\n'
-                            'Sending now: ${request.dataType}\n'
+                            'Data covered: ${request.dataType}\n'
                             'Purpose: ${request.purpose}\n\n'
                             '${request.provider == AiProviderType.elevenLabs ? 'ElevenLabs may use submitted data to improve its models unless you turn off “Improve the models for everyone” in your ElevenLabs account.\n\n' : ''}'
                             'Allow & remember also permits future ${request.disclosure} '
                             'to this provider. Other data uses ask separately.\n\n'
-                            'Requests go directly from your device using your API key. '
+                            'Opening this dialog does not send data. Requests go directly from your device using your API key. '
                             'The provider processes data under its own terms. '
                             'Withdraw in Settings to stop future requests; sent data cannot be recalled.',
                           ),

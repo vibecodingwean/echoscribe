@@ -37,6 +37,32 @@ void main() {
     expect(payload['transcriptionModel'], 'scribe_v2');
     expect(payload['localAiLlmUrl'], '');
     expect(payload['localAiWhisperUrl'], '');
+    expect(payload['floatingPostprocessEnabled'], isFalse);
+  });
+
+  test('Floating Dictation selects independent audio and text recipients', () {
+    final settings = SettingsState()
+      ..setProvider(AiProviderType.openai)
+      ..setOpenAiKey('openai-key')
+      ..setElevenLabsKey('eleven-key')
+      ..setAnthropicKey('claude-key')
+      ..setFloatingSttProvider(AiProviderType.elevenLabs)
+      ..setFloatingLlmProvider(AiProviderType.anthropic)
+      ..setFloatingPostprocessEnabled(true);
+
+    final payload = FloatingDictationService.buildConfigPayload(settings);
+    expect(payload['provider'], 'openai'); // Keyboard remains independent.
+    expect(payload['apiKey'], 'openai-key');
+    expect(payload['floatingSttProvider'], 'elevenLabs');
+    expect(payload['floatingSttApiKey'], 'eleven-key');
+    expect(payload['floatingSttModel'], 'scribe_v2');
+    expect(payload['floatingLlmProvider'], 'anthropic');
+    expect(payload['floatingLlmApiKey'], 'claude-key');
+    expect(payload['floatingLlmModel'], isNotEmpty);
+    expect(payload['floatingPostprocessEnabled'], isTrue);
+    settings.setFloatingPostprocessEnabled(false);
+    expect(FloatingDictationService.buildConfigPayload(settings)[
+        'floatingPostprocessEnabled'], isFalse);
   });
 
   test('summary history loads as transcript when provider has no summaries',

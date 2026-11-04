@@ -63,8 +63,7 @@ class FloatingDictationService {
     'com.echoscribe.app/floating_dictation',
   );
 
-  static bool get isAndroid =>
-      defaultTargetPlatform == TargetPlatform.android;
+  static bool get isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
   static Future<FloatingDictationStatus> getStatus() async {
     if (!isAndroid) return FloatingDictationStatus.unavailable();
@@ -87,27 +86,46 @@ class FloatingDictationService {
 
   static Map<String, dynamic> buildConfigPayload(SettingsState settings) {
     final provider = settings.provider;
-    final supported = provider.supportsFloatingDictation;
+    final stt = settings.floatingSttProvider;
+    final llm = settings.floatingLlmProvider;
+    final supported = stt.supportsFloatingDictation;
+    final mainSupported = provider.supportsFloatingDictation;
     return <String, dynamic>{
       'provider': provider.name,
       'floatingEnabled': supported && settings.floatingDictationEnabled,
       'brandName': provider.brandName,
-      'apiKey': supported ? settings.activeApiKey : '',
+      'apiKey': mainSupported ? settings.activeApiKey : '',
       'targetLanguageCode': settings.targetLanguageCode,
       'dictationPrompt': settings.dictationPrompt.trim().isNotEmpty
           ? settings.dictationPrompt.trim()
           : kDefaultDictationPrompt,
-      'transcriptionModel': supported ? settings.transcriptionModel : '',
-      'formattingModel': supported ? settings.summaryModel : '',
-      'reasoningEffort':
-          supported ? (settings.reasoningEffort ?? '') : '',
-      'localAiLlmUrl': supported && provider == AiProviderType.localAi
+      'transcriptionModel': mainSupported ? settings.transcriptionModel : '',
+      'formattingModel': mainSupported ? settings.summaryModel : '',
+      'reasoningEffort': mainSupported ? (settings.reasoningEffort ?? '') : '',
+      'localAiLlmUrl': provider == AiProviderType.localAi ||
+              stt == AiProviderType.localAi ||
+              llm == AiProviderType.localAi
           ? settings.localAiLlmUrl
           : '',
-      'localAiWhisperUrl': supported && provider == AiProviderType.localAi
+      'localAiWhisperUrl': provider == AiProviderType.localAi ||
+              stt == AiProviderType.localAi ||
+              llm == AiProviderType.localAi
           ? settings.localAiWhisperUrl
           : '',
-      'supportsDictation': supported,
+      'supportsDictation': mainSupported,
+      'floatingSttProvider': stt.name,
+      'floatingSttBrandName': stt.brandName,
+      'floatingSttApiKey': settings.apiKeyFor(stt),
+      'floatingSttModel': settings.transcriptionModelFor(stt),
+      'floatingSttSupportsDictation': stt.supportsFloatingDictation,
+      'floatingLlmProvider': llm.name,
+      'floatingLlmBrandName': llm.brandName,
+      'floatingLlmApiKey': settings.apiKeyFor(llm),
+      'floatingLlmModel': settings.summaryModelFor(llm),
+      'floatingLlmReasoningEffort': settings.reasoningEffortFor(llm),
+      'floatingPostprocessEnabled': settings.floatingPostprocessEnabled,
+      'floatingLocalAiLlmUrl': settings.localAiLlmUrl,
+      'floatingLocalAiWhisperUrl': settings.localAiWhisperUrl,
     };
   }
 

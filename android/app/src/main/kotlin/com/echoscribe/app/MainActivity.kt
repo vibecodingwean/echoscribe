@@ -128,9 +128,9 @@ class MainActivity : FlutterFragmentActivity() {
             "microphoneGranted" to microphoneGranted(),
             "overlayGranted" to Settings.canDrawOverlays(this),
             "accessibilityEnabled" to isAccessibilityServiceEnabled(),
-            "configReady" to (config?.hasUsableProvider() == true),
+            "configReady" to (config?.isReadyForFloatingDictation() == true),
             "enabled" to (config?.floatingEnabled != false),
-            "provider" to (config?.provider ?: ""),
+            "provider" to (config?.floatingTranscriptionConfig()?.provider ?: ""),
         )
     }
 

@@ -25,6 +25,31 @@ void main() {
     }
   });
 
+  test('OpenAI speech uses the proven MP3 endpoint and playback type',
+      () async {
+    var requests = 0;
+    final service = TtsService(client: MockClient((request) async {
+      requests++;
+      expect(request.method, 'POST');
+      expect(request.url.toString(), 'https://api.openai.com/v1/audio/speech');
+      expect(jsonDecode(request.body), {
+        'model': 'gpt-4o-mini-tts',
+        'input': 'Guten Morgen.',
+        'voice': 'alloy',
+        'response_format': 'mp3',
+      });
+      return http.Response.bytes([0x49, 0x44, 0x33], 200);
+    }));
+
+    final audio = await service.generateSpeechOpenAI(
+        apiKey: 'test-key', text: '  Guten Morgen.  ');
+    expect(requests, 1);
+    expect(audio, [0x49, 0x44, 0x33]);
+    final playback = PlaybackState();
+    addTearDown(playback.dispose);
+    expect(playback.cachedAudioMimeType(AiProviderType.openai), 'audio/mpeg');
+  });
+
   test('an unresponsive speech request releases playback loading state',
       () async {
     final pending = Completer<http.Response>();

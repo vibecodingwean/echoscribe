@@ -26,6 +26,7 @@ android {
         versionCode flutter.versionCode
         versionName flutter.versionName
         multiDexEnabled true
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -78,4 +79,6 @@ dependencies {
     implementation "androidx.activity:activity-ktx:1.9.3"
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20180813"
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }

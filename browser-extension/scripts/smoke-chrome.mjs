@@ -47,6 +47,11 @@ try {
           finishReason: 'STOP', content: { parts: [{ thought: true, text: 'Hidden' }, { text: 'Mocked Gemini summary.' }] }
         }] }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
+      if (url.includes('api.x.ai')) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'Mocked xAI summary.' } }] }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
       return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Mocked provider summary.' }] }), {
         status: 200, headers: { 'content-type': 'application/json' },
       });
@@ -90,7 +95,23 @@ try {
   assert.equal(geminiResult.summary, 'Mocked Gemini summary.');
   assert.match(geminiRequest?.url, /gemini-4-argon:generateContent$/);
   assert.equal(geminiRequest?.body?.generationConfig?.thinkingConfig?.thinkingLevel, 'low');
-  console.log('chrome_smoke=PASS models=claude-haiku-5-5,gemini-4-argon consent=verified');
+  await page.locator('#provider').selectOption('xai');
+  assert.deepEqual(await page.locator('#model option').allTextContents(), [
+    'Fast — grok-4.3', 'Pro — grok-4.7',
+  ]);
+  await page.locator('#model').selectOption('grok-4.7');
+  await page.locator('#api-key').fill('placeholder-xai-only');
+  await page.locator('#save').click();
+  await page.locator('#provider-consent-toggle').click();
+  const xaiResult = await page.evaluate(() => chrome.runtime.sendMessage({
+    type: 'summarizePayload', page: { title: 'Fixture', text: 'A short synthetic sentence.' }, targetLanguage: 'en'
+  }));
+  const xaiRequest = await worker.evaluate(() => globalThis.__echoscribeSmoke || null);
+  assert.equal(xaiResult.ok, true);
+  assert.equal(xaiResult.summary, 'Mocked xAI summary.');
+  assert.equal(xaiRequest?.url, 'https://api.x.ai/v1/chat/completions');
+  assert.equal(xaiRequest?.body?.model, 'grok-4.7');
+  console.log('chrome_smoke=PASS models=claude-haiku-5-5,gemini-4-argon,grok-4.7 consent=verified');
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

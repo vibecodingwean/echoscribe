@@ -37,6 +37,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import java.io.File
 import kotlin.math.abs
@@ -620,7 +621,7 @@ class FloatingDictationAccessibilityService : AccessibilityService() {
             return
         }
         if (config == null || !config.isReadyForFloatingDictation()) {
-            showMessage(if (config?.provider == "anthropic") "Speech input not supported for Claude" else "Open Echo Scribe settings")
+            showMessage(if (config?.floatingTranscriptionConfig()?.provider == "anthropic") "Speech input not supported for Claude" else "Open Echo Scribe settings")
             return
         }
         if (!hasMicrophonePermission()) {
@@ -632,12 +633,13 @@ class FloatingDictationAccessibilityService : AccessibilityService() {
             return
         }
 
-        if (config.provider == "localAi") {
+        val sttConfig = config.floatingTranscriptionConfig()
+        if (sttConfig.provider == "localAi") {
             uiState = UiState.Processing
             renderOverlay()
             Thread {
                 try {
-                    NativeDictationApiClient(config, consentCheck = { use -> NativeAiConsent(this).hasGrant(config, use) }).preflightLocalAi()
+                    NativeDictationApiClient(sttConfig, consentCheck = { use -> NativeAiConsent(this).hasGrant(sttConfig, use) }).preflightLocalAiAudio()
                     mainHandler.post { startRecordingNow() }
                 } catch (e: Exception) {
                     mainHandler.post {
@@ -699,13 +701,18 @@ class FloatingDictationAccessibilityService : AccessibilityService() {
         renderOverlay()
         Thread {
             try {
-                val client = NativeDictationApiClient(config, consentCheck = { use -> NativeAiConsent(this).hasGrant(config, use) })
-                val rawText = client.transcribe(file)
-                val formatted = client.format(rawText)
+                val result = FloatingDictationProcessor(config) { selected ->
+                    NativeDictationApiClient(selected, consentCheck = { use ->
+                        NativeAiConsent(this).hasGrant(selected, use)
+                    })
+                }.process(file)
                 mainHandler.post {
-                    previewText = formatted
+                    previewText = result.text
                     uiState = UiState.Preview
                     renderOverlay()
+                    if (result.rawFallback) {
+                        Toast.makeText(this, "Postprocessing failed. Raw transcript shown for review.", Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (e: Exception) {
                 mainHandler.post { showMessage(e.message ?: "Dictation failed") }

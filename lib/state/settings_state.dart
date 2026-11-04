@@ -25,6 +25,9 @@ class SettingsState extends ChangeNotifier {
   bool _xaiPro = false;
   bool _appFetchUrl = true;
   bool _floatingDictationEnabled = true;
+  AiProviderType? _floatingSttProvider;
+  AiProviderType? _floatingLlmProvider;
+  bool? _floatingPostprocessEnabled;
   String _voiceMode = "google";
   String _keyboardLayout = "qwertz";
   bool _autocorrectEnabled = true;
@@ -127,6 +130,65 @@ class SettingsState extends ChangeNotifier {
     if (_provider == AiProviderType.xai) return _xaiKey;
     return _openAiKey;
   }
+
+  AiProviderType get floatingSttProvider => _floatingSttProvider ?? _provider;
+  AiProviderType get floatingLlmProvider => _floatingLlmProvider ?? _provider;
+  bool get floatingPostprocessEnabled =>
+      _floatingPostprocessEnabled ??
+      floatingLlmProvider != AiProviderType.elevenLabs;
+
+  void setFloatingSttProvider(AiProviderType? value) {
+    _floatingSttProvider = value;
+    notifyListeners();
+  }
+
+  void setFloatingLlmProvider(AiProviderType? value) {
+    _floatingLlmProvider = value;
+    notifyListeners();
+  }
+
+  void setFloatingPostprocessEnabled(bool value) {
+    _floatingPostprocessEnabled = value;
+    notifyListeners();
+  }
+
+  String apiKeyFor(AiProviderType provider) => switch (provider) {
+        AiProviderType.openai => _openAiKey,
+        AiProviderType.gemini => _geminiKey,
+        AiProviderType.anthropic => _anthropicKey,
+        AiProviderType.xai => _xaiKey,
+        AiProviderType.elevenLabs => _elevenLabsKey,
+        AiProviderType.localAi => '',
+      };
+
+  String summaryModelFor(AiProviderType provider) => switch (provider) {
+        AiProviderType.openai => AiModelConfig.openAiSummary(pro: _openAiPro),
+        AiProviderType.gemini => AiModelConfig.geminiSummary(pro: _geminiPro),
+        AiProviderType.anthropic =>
+          AiModelConfig.anthropicSummary(pro: _anthropicPro),
+        AiProviderType.xai => AiModelConfig.xaiSummary(pro: _xaiPro),
+        AiProviderType.localAi => _localAiLlmModel,
+        AiProviderType.elevenLabs => '',
+      };
+
+  String transcriptionModelFor(AiProviderType provider) => switch (provider) {
+        AiProviderType.openai =>
+          AiModelConfig.openAiTranscription(pro: _openAiPro),
+        AiProviderType.gemini =>
+          AiModelConfig.geminiTranscription(pro: _geminiPro),
+        AiProviderType.xai => AiModelConfig.xaiTranscription(pro: _xaiPro),
+        AiProviderType.localAi => _localAiWhisperModel,
+        AiProviderType.elevenLabs => AiModelConfig.elevenLabsTranscription,
+        AiProviderType.anthropic => '',
+      };
+
+  String reasoningEffortFor(AiProviderType provider) => switch (provider) {
+        AiProviderType.openai =>
+          AiModelConfig.openAiReasoningEffort(pro: _openAiPro),
+        AiProviderType.xai =>
+          AiModelConfig.xaiReasoningEffort(pro: _xaiPro),
+        _ => '',
+      };
 
   bool get hasActiveApiKey {
     if (_provider == AiProviderType.localAi) {

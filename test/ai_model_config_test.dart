@@ -17,6 +17,18 @@ void main() {
     expect(settings.summaryModel, 'gemini-3.8-flash');
     expect(settings.translationModel, 'gemini-3.8-flash');
   });
+  test('xAI Pro selects Grok 4.7 for summary and translation', () {
+    final settings = SettingsState()
+      ..setProvider(AiProviderType.xai)
+      ..setXaiPro(true);
+    expect(settings.summaryModel, 'grok-4.7');
+    expect(settings.translationModel, 'grok-4.7');
+    expect(settings.reasoningEffort, 'medium');
+    settings.setXaiPro(false);
+    expect(settings.summaryModel, 'grok-4.3');
+    expect(settings.translationModel, 'grok-4.3');
+    expect(settings.reasoningEffort, 'none');
+  });
   group('AI model defaults', () {
     test('OpenAI preserves fast and pro reasoning roles', () {
       expect(AiModelConfig.openAiSummary(pro: false), 'gpt-6-luna');
@@ -43,6 +55,7 @@ void main() {
       );
       expect(AiModelConfig.elevenLabsTts, 'eleven_multilingual_v2');
       expect(AiModelConfig.elevenLabsTtsVoice, 'vChnJZ1Cu89g2XXumPfT');
+      expect(AiModelConfig.openAiTts, 'gpt-4o-mini-tts');
       expect(AiModelConfig.openAiReasoningEffort(pro: false), 'none');
       expect(AiModelConfig.openAiReasoningEffort(pro: true), 'medium');
     });
@@ -76,7 +89,8 @@ void main() {
 
     test('xAI keeps distinct fast and pro tiers', () {
       expect(AiModelConfig.xaiSummary(pro: false), 'grok-4.3');
-      expect(AiModelConfig.xaiSummary(pro: true), 'grok-4.6');
+      expect(AiModelConfig.xaiSummary(pro: true), 'grok-4.7');
+      expect(AiModelConfig.xaiTranslation(pro: true), 'grok-4.7');
       expect(AiModelConfig.xaiImage(pro: false), 'grok-imagine-image');
       expect(AiModelConfig.xaiImage(pro: true), 'grok-imagine-image-2.0');
       expect(AiModelConfig.xaiTranscription(pro: false),

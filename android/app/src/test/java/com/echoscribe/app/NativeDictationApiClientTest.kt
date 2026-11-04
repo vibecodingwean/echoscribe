@@ -14,6 +14,66 @@ import org.junit.Test
 
 class NativeDictationApiClientTest {
     @Test
+    fun floatingProviderSelectionDoesNotChangeKeyboardAndRequiresSeparateKeys() {
+        val config = xaiConfig("grok-voice-transcribe-2.0").copy(
+            floatingEnabled = true,
+            floatingSttProvider = "elevenLabs",
+            floatingSttBrandName = "ElevenLabs",
+            floatingSttApiKey = "eleven-key",
+            floatingSttModel = "scribe_v2",
+            floatingSttSupportsDictation = true,
+            floatingLlmProvider = "anthropic",
+            floatingLlmBrandName = "Claude",
+            floatingLlmApiKey = "claude-key",
+            floatingLlmModel = "claude-haiku-5-5",
+            floatingPostprocessEnabled = true,
+        )
+        assertEquals("xai", config.provider)
+        assertEquals("elevenLabs", config.floatingTranscriptionConfig().provider)
+        assertEquals("anthropic", config.floatingFormattingConfig().provider)
+        assertTrue(config.isReadyForFloatingDictation())
+        assertTrue(config.hasUsableProvider())
+        assertTrue(config.copy(floatingEnabled = false).hasUsableProvider())
+        assertEquals(false, config.copy(floatingEnabled = false).isReadyForFloatingDictation())
+        assertEquals(false, config.copy(floatingLlmApiKey = "").isReadyForFloatingDictation())
+        assertTrue(config.copy(floatingLlmApiKey = "", floatingPostprocessEnabled = false).isReadyForFloatingDictation())
+        val local = config.copy(
+            floatingSttProvider = "localAi", floatingSttApiKey = "",
+            floatingLocalAiLlmUrl = "http://localhost:11434/api/chat",
+            floatingLocalAiWhisperUrl = "http://localhost:8000/v1/audio/transcriptions",
+        )
+        assertEquals("", local.localAiWhisperUrl)
+        assertTrue(local.floatingTranscriptionConfig().localAiWhisperUrl.isNotBlank())
+        assertTrue(local.isReadyForFloatingDictation())
+    }
+
+    @Test
+    fun claudeFormattingUsesTextConsentAndReturnsOnlyCompletedText() {
+        val config = xaiConfig("").copy(provider = "anthropic", brandName = "Claude",
+            apiKey = "claude-key", formattingModel = "claude-haiku-5-5", dictationPrompt = "Preserve place names")
+        var connections = 0
+        val denied = NativeDictationApiClient(config, consentCheck = { false }) { url ->
+            connections++
+            CapturingConnection(url)
+        }
+        assertThrows(IllegalStateException::class.java) { denied.format("三千円") }
+        assertEquals(0, connections)
+
+        lateinit var request: CapturingConnection
+        val client = NativeDictationApiClient(config, consentCheck = { it == "text" }) { url ->
+            request = CapturingConnection(url, 200,
+                """{"stop_reason":"end_turn","content":[{"type":"text","text":"3,000円"}]}""")
+            request
+        }
+        assertEquals("3,000円", client.format("三千円"))
+        assertEquals("https://api.anthropic.com/v1/messages", request.url.toString())
+        assertEquals("claude-key", request.getRequestProperty("x-api-key"))
+        val body = JSONObject(request.body.toString(Charsets.UTF_8.name()))
+        assertTrue(body.optString("system").contains("format dictated speech"))
+        assertTrue(body.optJSONArray("messages")!!.toString().contains("Preserve place names"))
+    }
+
+    @Test
     fun nativeRequestsRequireTheMatchingDataPermissionBeforeOpeningConnection() {
         var connections = 0
         val config = xaiConfig("").copy(provider = "gemini", formattingModel = "gemini-3.8-flash")

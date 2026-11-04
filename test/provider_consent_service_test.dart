@@ -158,6 +158,83 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('review of a saved grant opens, and Close preserves it',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    SharedPreferences.setMockInitialValues({
+      'ai_provider_consent_v2_openai_fileAudio': '2',
+    });
+    final consent = ProviderConsentService();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: consent.navigatorKey,
+      home: const Scaffold(body: SizedBox()),
+    ));
+
+    final review = consent.review(AiProviderType.openai,
+        use: AiDataUse.fileAudio,
+        dataType: 'recorded audio files and filenames',
+        purpose: 'keyboard dictation transcription');
+    await tester.pumpAndSettle();
+    expect(find.text('Review AI sharing permission'), findsOneWidget);
+    expect(find.textContaining('Current permission: Allowed for audio files'),
+        findsOneWidget);
+    expect(find.textContaining('OpenAI (api.openai.com)'), findsOneWidget);
+    expect(find.textContaining('keyboard dictation transcription'),
+        findsOneWidget);
+    expect(find.textContaining('Reviewing does not send data'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await review;
+    expect(
+        await consent.hasGrant(AiProviderType.openai, use: AiDataUse.fileAudio),
+        isTrue);
+
+    final reviewAgain = consent.review(AiProviderType.openai,
+        use: AiDataUse.fileAudio,
+        dataType: 'recorded audio files and filenames',
+        purpose: 'keyboard dictation transcription');
+    await tester.pumpAndSettle();
+    expect(find.text('Review AI sharing permission'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await reviewAgain;
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('explicit review withdrawal removes every use for one provider',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    SharedPreferences.setMockInitialValues({
+      'ai_provider_consent_v2_openai_fileAudio': '2',
+      'ai_provider_consent_v2_openai_text': '2',
+      'ai_provider_consent_v2_gemini_text': '2:gemini-adult-paid-2026-03',
+    });
+    final consent = ProviderConsentService();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: consent.navigatorKey,
+      home: const Scaffold(body: SizedBox()),
+    ));
+    final review = consent.review(AiProviderType.openai,
+        use: AiDataUse.fileAudio,
+        dataType: 'recorded audio',
+        purpose: 'dictation');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Withdraw all GPT permissions'));
+    await tester.pumpAndSettle();
+    await review;
+    expect(
+        await consent.hasGrant(AiProviderType.openai, use: AiDataUse.fileAudio),
+        isFalse);
+    expect(await consent.hasGrant(AiProviderType.openai, use: AiDataUse.text),
+        isFalse);
+    expect(await consent.hasGrant(AiProviderType.gemini, use: AiDataUse.text),
+        isTrue);
+    expect(
+        consent.canTransferNow(AiProviderType.openai, use: AiDataUse.fileAudio),
+        isFalse);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('ElevenLabs consent discloses model-improvement account control',
       (tester) async {
     final consent = ProviderConsentService();

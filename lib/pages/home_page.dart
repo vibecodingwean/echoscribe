@@ -151,6 +151,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final appFetchUrl = await secure.readAppFetchUrl();
       final floatingDictationEnabled =
           await secure.readFloatingDictationEnabled();
+      final floatingSttProvider = await secure.readFloatingSttProvider();
+      final floatingLlmProvider = await secure.readFloatingLlmProvider();
+      final floatingPostprocessEnabled =
+          await secure.readFloatingPostprocessEnabled();
       final voiceMode = await secure.readVoiceMode();
       final storedLayout = await secure.readKeyboardLayout();
       final autocorrectEnabled = await secure.readAutocorrectEnabled();
@@ -195,6 +199,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _settings.setXaiPro(xaiPro);
       _settings.setAppFetchUrl(appFetchUrl);
       _settings.setFloatingDictationEnabled(floatingDictationEnabled);
+      if (floatingSttProvider != null) {
+        _settings.setFloatingSttProvider(floatingSttProvider);
+      }
+      if (floatingLlmProvider != null) {
+        _settings.setFloatingLlmProvider(floatingLlmProvider);
+      }
+      if (floatingPostprocessEnabled != null) {
+        _settings.setFloatingPostprocessEnabled(floatingPostprocessEnabled);
+      }
       _settings.setVoiceMode(voiceMode);
       _settings.setKeyboardLayout(
         KeyboardImeService.resolveLayout(

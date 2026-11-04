@@ -43,14 +43,61 @@ data class NativeDictationConfig(
     val customGrammar: List<CustomPromptEntry> = emptyList(),
     val customAssistants: List<CustomPromptEntry> = emptyList(),
     val keyboardLayout: String = ImeKeyboardLayout.QWERTZ,
+    val floatingSttProvider: String? = null,
+    val floatingSttBrandName: String? = null,
+    val floatingSttApiKey: String? = null,
+    val floatingSttModel: String? = null,
+    val floatingSttSupportsDictation: Boolean? = null,
+    val floatingLlmProvider: String? = null,
+    val floatingLlmBrandName: String? = null,
+    val floatingLlmApiKey: String? = null,
+    val floatingLlmModel: String? = null,
+    val floatingLlmReasoningEffort: String? = null,
+    val floatingPostprocessEnabled: Boolean? = null,
+    val floatingLocalAiLlmUrl: String? = null,
+    val floatingLocalAiWhisperUrl: String? = null,
 ) {
     fun isReadyForDictation(): Boolean {
         return enabled && hasUsableProvider()
     }
 
     fun isReadyForFloatingDictation(): Boolean {
-        return floatingEnabled && hasUsableProvider()
+        val stt = floatingTranscriptionConfig()
+        val sttReady = stt.supportsDictation && if (stt.provider == "localAi") {
+            stt.localAiWhisperUrl.isNotBlank()
+        } else {
+            stt.provider != "anthropic" && stt.apiKey.isNotBlank()
+        }
+        if (!floatingEnabled || !sttReady) return false
+        if (!shouldPostprocessFloating()) return true
+        val llm = floatingFormattingConfig()
+        return llm.provider != "elevenLabs" &&
+            llm.formattingModel.isNotBlank() &&
+            (if (llm.provider == "localAi") llm.localAiLlmUrl.isNotBlank() else llm.apiKey.isNotBlank())
     }
+
+    fun floatingTranscriptionConfig(): NativeDictationConfig = copy(
+        provider = floatingSttProvider ?: provider,
+        brandName = floatingSttBrandName ?: brandName,
+        apiKey = floatingSttApiKey ?: apiKey,
+        transcriptionModel = floatingSttModel ?: transcriptionModel,
+        supportsDictation = floatingSttSupportsDictation ?: supportsDictation,
+        localAiLlmUrl = floatingLocalAiLlmUrl ?: localAiLlmUrl,
+        localAiWhisperUrl = floatingLocalAiWhisperUrl ?: localAiWhisperUrl,
+    )
+
+    fun floatingFormattingConfig(): NativeDictationConfig = copy(
+        provider = floatingLlmProvider ?: provider,
+        brandName = floatingLlmBrandName ?: brandName,
+        apiKey = floatingLlmApiKey ?: apiKey,
+        formattingModel = floatingLlmModel ?: formattingModel,
+        reasoningEffort = floatingLlmReasoningEffort ?: reasoningEffort,
+        localAiLlmUrl = floatingLocalAiLlmUrl ?: localAiLlmUrl,
+        localAiWhisperUrl = floatingLocalAiWhisperUrl ?: localAiWhisperUrl,
+    )
+
+    fun shouldPostprocessFloating(): Boolean = floatingPostprocessEnabled
+        ?: !provider.equals("elevenLabs", ignoreCase = true)
 
     fun hasUsableProvider(): Boolean {
         if (provider == "localAi") {
@@ -98,6 +145,14 @@ class NativeDictationConfigStore(private val context: Context) {
         )
         put("localAiLlmUrl", next.localAiLlmUrl, previous?.localAiLlmUrl)
         put("localAiWhisperUrl", next.localAiWhisperUrl, previous?.localAiWhisperUrl)
+        for (key in listOf(
+            "floatingSttProvider", "floatingSttBrandName", "floatingSttApiKey", "floatingSttModel",
+            "floatingSttSupportsDictation", "floatingLlmProvider", "floatingLlmBrandName",
+            "floatingLlmApiKey", "floatingLlmModel", "floatingLlmReasoningEffort", "floatingPostprocessEnabled",
+            "floatingLocalAiLlmUrl", "floatingLocalAiWhisperUrl",
+        )) {
+            if (args.containsKey(key)) put(key, args[key].toString(), null)
+        }
         if (args.containsKey("voiceMode")) {
             put("voiceMode", next.voiceMode, previous?.voiceMode)
         }
@@ -248,6 +303,19 @@ class NativeDictationConfigStore(private val context: Context) {
             customGrammar = decodePromptEntries(read("customGrammar"), promptKey = "instruction"),
             customAssistants = decodePromptEntries(read("customAssistants"), promptKey = "prompt"),
             keyboardLayout = ImeKeyboardLayout.normalize(read("keyboardLayout"), languageCode()),
+            floatingSttProvider = read("floatingSttProvider"),
+            floatingSttBrandName = read("floatingSttBrandName"),
+            floatingSttApiKey = read("floatingSttApiKey"),
+            floatingSttModel = read("floatingSttModel"),
+            floatingSttSupportsDictation = read("floatingSttSupportsDictation")?.toBooleanStrictOrNull(),
+            floatingLlmProvider = read("floatingLlmProvider"),
+            floatingLlmBrandName = read("floatingLlmBrandName"),
+            floatingLlmApiKey = read("floatingLlmApiKey"),
+            floatingLlmModel = read("floatingLlmModel"),
+            floatingLlmReasoningEffort = read("floatingLlmReasoningEffort"),
+            floatingPostprocessEnabled = read("floatingPostprocessEnabled")?.toBooleanStrictOrNull(),
+            floatingLocalAiLlmUrl = read("floatingLocalAiLlmUrl"),
+            floatingLocalAiWhisperUrl = read("floatingLocalAiWhisperUrl"),
         )
     }
 
@@ -311,6 +379,19 @@ class NativeDictationConfigStore(private val context: Context) {
             } else {
                 previous?.keyboardLayout ?: ImeKeyboardLayout.defaultForLanguage(languageCode())
             },
+            floatingSttProvider = args["floatingSttProvider"]?.toString() ?: previous?.floatingSttProvider,
+            floatingSttBrandName = args["floatingSttBrandName"]?.toString() ?: previous?.floatingSttBrandName,
+            floatingSttApiKey = args["floatingSttApiKey"]?.toString() ?: previous?.floatingSttApiKey,
+            floatingSttModel = args["floatingSttModel"]?.toString() ?: previous?.floatingSttModel,
+            floatingSttSupportsDictation = args["floatingSttSupportsDictation"] as? Boolean ?: previous?.floatingSttSupportsDictation,
+            floatingLlmProvider = args["floatingLlmProvider"]?.toString() ?: previous?.floatingLlmProvider,
+            floatingLlmBrandName = args["floatingLlmBrandName"]?.toString() ?: previous?.floatingLlmBrandName,
+            floatingLlmApiKey = args["floatingLlmApiKey"]?.toString() ?: previous?.floatingLlmApiKey,
+            floatingLlmModel = args["floatingLlmModel"]?.toString() ?: previous?.floatingLlmModel,
+            floatingLlmReasoningEffort = args["floatingLlmReasoningEffort"]?.toString() ?: previous?.floatingLlmReasoningEffort,
+            floatingPostprocessEnabled = args["floatingPostprocessEnabled"] as? Boolean ?: previous?.floatingPostprocessEnabled,
+            floatingLocalAiLlmUrl = args["floatingLocalAiLlmUrl"]?.toString() ?: previous?.floatingLocalAiLlmUrl,
+            floatingLocalAiWhisperUrl = args["floatingLocalAiWhisperUrl"]?.toString() ?: previous?.floatingLocalAiWhisperUrl,
         )
     }
 

@@ -7,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const keyboardChannel = MethodChannel('com.echoscribe.app/keyboard_ime');
-  const floatingChannel = MethodChannel('com.echoscribe.app/floating_dictation');
+  const floatingChannel =
+      MethodChannel('com.echoscribe.app/floating_dictation');
 
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -116,8 +117,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Enable keyboard'), findsOneWidget);
-    expect(find.text('QWERTY English'), findsOneWidget);
-    expect(find.text('QWERTZ Deutsch'), findsOneWidget);
+    expect(find.text('QWERTY'), findsOneWidget);
+    expect(find.text('QWERTZ'), findsOneWidget);
     expect(find.text('Auto-capitalize'), findsOneWidget);
     expect(find.text('Haptic feedback'), findsOneWidget);
     expect(find.text('Custom tone'), findsOneWidget);
@@ -128,6 +129,67 @@ void main() {
     expect(find.text('Tastatur aktivieren'), findsNothing);
     expect(find.text('Automatisch großschreiben'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Floating Dictation has a separate two-stage settings tab',
+      (tester) async {
+    final settings = SettingsState()
+      ..setProvider(AiProviderType.anthropic)
+      ..setFloatingSttProvider(AiProviderType.elevenLabs)
+      ..setFloatingLlmProvider(AiProviderType.anthropic)
+      ..setFloatingPostprocessEnabled(false);
+    await tester
+        .pumpWidget(MaterialApp(home: SettingsPage(settings: settings)));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(Tab, 'Keyboard'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('EchoScribe keyboard'), findsOneWidget);
+    expect(find.text('Floating Dictation'), findsOneWidget);
+    expect(find.text('1 · Transcribe speech'), findsNothing);
+    await tester.tap(find.widgetWithText(Tab, 'Floating Dictation'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.text('1 · Transcribe speech'), findsOneWidget);
+    expect(find.text('2 · Improve text (optional)'), findsOneWidget);
+    expect(find.textContaining('No text provider or prompt is used'),
+        findsOneWidget);
+    expect(find.text('Edit text prompt'), findsNothing);
+    expect(find.text('Review ElevenLabs audio sharing'), findsOneWidget);
+    expect(find.text('Review Claude text sharing'), findsNothing);
+    await tester.tap(find.text('Apply a text prompt'));
+    await tester.pump();
+    expect(settings.floatingPostprocessEnabled, isTrue);
+    expect(find.text('Edit text prompt'), findsOneWidget);
+    expect(find.text('Review Claude text sharing'), findsOneWidget);
+    expect(settings.floatingSttProvider, AiProviderType.elevenLabs);
+    expect(settings.floatingLlmProvider, AiProviderType.anthropic);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Floating readiness identifies a missing text provider key',
+      (tester) async {
+    final settings = SettingsState()
+      ..setFloatingDictationEnabled(true)
+      ..setFloatingSttProvider(AiProviderType.elevenLabs)
+      ..setElevenLabsKey('test-speech-key')
+      ..setFloatingLlmProvider(AiProviderType.anthropic)
+      ..setFloatingPostprocessEnabled(true);
+    await tester
+        .pumpWidget(MaterialApp(home: SettingsPage(settings: settings)));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(Tab, 'Floating Dictation'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.text('Dictation ready'));
+    await tester.tap(find.text('Dictation ready'));
+    await tester.pump();
+    expect(find.text('Add the Claude text API key in App settings'),
+        findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 4));
   });

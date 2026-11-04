@@ -165,8 +165,8 @@ class AiModelConfig {
       pro ? anthropicTranslationPro : anthropicTranslationFast;
 
   // ---------- xAI (Grok) ----------
-  static const String xaiSummaryPro = 'grok-4.6';
-  static const String xaiTranslationPro = 'grok-4.6';
+  static const String xaiSummaryPro = 'grok-4.7';
+  static const String xaiTranslationPro = 'grok-4.7';
   static const String xaiTranscriptionPro = 'grok-voice-transcribe-2.0';
   static const String xaiImagePro = 'grok-imagine-image-2.0';
   static const String xaiReasoningEffortPro = 'medium';

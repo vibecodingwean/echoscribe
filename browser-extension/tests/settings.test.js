@@ -39,12 +39,13 @@ describe('normalizeSettings', () => {
     expect(settings.models.gemini).toBe('gemini-3.8-flash');
   });
 
-  it('migrates retained xAI Pro defaults to Grok 4.6', () => {
+  it('migrates retained xAI Pro defaults to Grok 4.7', () => {
     const settings = normalizeSettings({
       provider: 'xai',
       models: { xai: 'grok-4.5' }
     });
-    expect(settings.models.xai).toBe('grok-4.6');
+    expect(settings.models.xai).toBe('grok-4.7');
+    expect(normalizeSettings({ models: { xai: 'grok-4.6' } }).models.xai).toBe('grok-4.7');
   });
 
   it('migrates retained OpenAI Pro defaults to GPT-6 Astra', () => {

@@ -74,6 +74,11 @@ class NativeDictationApiClient(
         }
     }
 
+    fun preflightLocalAiAudio() {
+        if (config.provider != "localAi") return
+        withConsent("fileAudio") { preflightLocalAiWhisper() }
+    }
+
     fun transcribe(file: File): String {
         return withConsent("fileAudio") { when (config.provider) {
             "openai" -> transcribeOpenAi(file)
@@ -125,6 +130,7 @@ class NativeDictationApiClient(
                 )
             }
             "gemini" -> List(count) { chatGemini(system, user) }
+            "anthropic" -> List(count) { chatAnthropic(system, user) }
             "localAi" -> List(count) { chatLocalAi(system, user) }
             else -> throw IllegalStateException(
                 "AI rewrite not supported for ${config.brandName.ifBlank { "this provider" }}",
@@ -439,6 +445,37 @@ class NativeDictationApiClient(
             .trim()
         if (content.isBlank()) throw IllegalStateException("AI rewrite returned empty text")
         return content
+    }
+
+    private fun chatAnthropic(systemPrompt: String, userPrompt: String): String {
+        val body = JSONObject()
+            .put("model", config.formattingModel)
+            .put("max_tokens", 4096)
+            .put("system", systemPrompt)
+            .put("messages", JSONArray().put(
+                JSONObject().put("role", "user").put("content", userPrompt),
+            ))
+        val json = postJson(
+            endpoint = "https://api.anthropic.com/v1/messages",
+            headers = mapOf(
+                "x-api-key" to config.apiKey,
+                "anthropic-version" to "2023-06-01",
+                "Content-Type" to "application/json",
+            ),
+            body = body,
+        )
+        if (json.optString("stop_reason") != "end_turn") {
+            throw IllegalStateException("Claude did not complete the answer. No partial result was used.")
+        }
+        val content = json.optJSONArray("content") ?: throw IllegalStateException("AI rewrite returned empty text")
+        val text = buildString {
+            for (i in 0 until content.length()) {
+                val part = content.optJSONObject(i) ?: continue
+                if (part.optString("type") == "text") append(part.optString("text"))
+            }
+        }.trim()
+        if (text.isBlank()) throw IllegalStateException("AI rewrite returned empty text")
+        return text
     }
 
     private fun chatGemini(systemPrompt: String, userPrompt: String): String {

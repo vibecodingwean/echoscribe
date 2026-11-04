@@ -34,6 +34,9 @@ class SecureStorageService {
   static const _keyAnthropicPro = 'anthropic_pro_enabled';
   static const _keyAppFetchUrl = 'app_fetch_url_enabled';
   static const _keyFloatingDictation = 'floating_dictation_enabled';
+  static const _keyFloatingSttProvider = 'floating_stt_provider';
+  static const _keyFloatingLlmProvider = 'floating_llm_provider';
+  static const _keyFloatingPostprocess = 'floating_postprocess_enabled';
   static const _keyVoiceMode = 'keyboard_voice_mode';
   static const _keyKeyboardLayout = 'keyboard_layout';
   static const _keyAutocorrectEnabled = 'keyboard_autocorrect_enabled';
@@ -230,6 +233,27 @@ class SecureStorageService {
       _safeWrite(_keyFloatingDictation, enabled ? '1' : '0');
   Future<bool> readFloatingDictationEnabled() async =>
       (await _safeRead(_keyFloatingDictation, fallback: '1')) == '1';
+
+  Future<void> saveFloatingSttProvider(AiProviderType provider) =>
+      _safeWrite(_keyFloatingSttProvider, provider.name);
+  Future<AiProviderType?> readFloatingSttProvider() async {
+    final value = await _safeRead(_keyFloatingSttProvider);
+    return AiProviderType.values.where((p) => p.name == value).firstOrNull;
+  }
+
+  Future<void> saveFloatingLlmProvider(AiProviderType provider) =>
+      _safeWrite(_keyFloatingLlmProvider, provider.name);
+  Future<AiProviderType?> readFloatingLlmProvider() async {
+    final value = await _safeRead(_keyFloatingLlmProvider);
+    return AiProviderType.values.where((p) => p.name == value).firstOrNull;
+  }
+
+  Future<void> saveFloatingPostprocessEnabled(bool enabled) =>
+      _safeWrite(_keyFloatingPostprocess, enabled ? '1' : '0');
+  Future<bool?> readFloatingPostprocessEnabled() async {
+    final value = await _safeRead(_keyFloatingPostprocess);
+    return value.isEmpty ? null : value == '1';
+  }
 
   Future<void> saveVoiceMode(String mode) => _safeWrite(_keyVoiceMode, mode);
   Future<String> readVoiceMode() async {
