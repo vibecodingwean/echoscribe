@@ -21,7 +21,7 @@ class ServiceLocator {
   late final AiProviderFactory aiProviderFactory;
   late final ProviderConsentService providerConsent = ProviderConsentService();
 
-  void init() {
+  void init({TtsService? ttsOverride}) {
     final whisper = WhisperService();
     final gemini = GeminiService();
     final summary = SummaryService();
@@ -30,7 +30,7 @@ class ServiceLocator {
     final xaiSpeech = XaiSpeechService();
 
     recorder = RecorderService();
-    tts = TtsService(consent: providerConsent);
+    tts = ttsOverride ?? TtsService(consent: providerConsent);
     secureStorage = SecureStorageService();
 
     aiProviderFactory = AiProviderFactory(

@@ -1,3 +1,4 @@
+import 'package:echoscribe/widgets/ios_app_store_button.dart';
 import 'package:echoscribe/config/prompts.dart';
 import 'package:echoscribe/services/secure_storage_service.dart';
 import 'package:echoscribe/services/keyboard_ime_service.dart';
@@ -991,6 +992,11 @@ class _SettingsPageState extends State<SettingsPage>
                               : null,
                         ),
                       ),
+                    if (defaultTargetPlatform == TargetPlatform.android) ...[
+                      const SizedBox(height: 16),
+                      const Text('Also on iPhone 🎉'),
+                      const IosAppStoreButton(),
+                    ],
                     TextButton.icon(
                       onPressed: () => launchUrl(
                         Uri.parse(

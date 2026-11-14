@@ -100,7 +100,7 @@ class AiModelConfig {
   static const String openAiTranslationFast = 'gpt-6-luna';
   static const String openAiTranscriptionFast = 'gpt-transcribe';
   static const String openAiImageFast = 'gpt-image-1-mini';
-  static const String openAiTts = 'gpt-4o-mini-tts';
+  static const String openAiTts = 'gpt-realtime-2.1-mini';
   static const String openAiRealtimeTranscription = 'gpt-live-transcribe';
   static const String openAiRealtimeTranslation = 'gpt-realtime-translate';
   static const String elevenLabsTranscription = 'scribe_v2';

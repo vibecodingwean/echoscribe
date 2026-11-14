@@ -99,7 +99,10 @@ class PlaybackState extends ChangeNotifier {
   }
 
   String cachedAudioMimeType(AiProviderType provider) {
-    return provider == AiProviderType.gemini ? "audio/wav" : "audio/mpeg";
+    return provider == AiProviderType.gemini ||
+            provider == AiProviderType.openai
+        ? "audio/wav"
+        : "audio/mpeg";
   }
 
   int? cachedSummaryAudioSize(
@@ -186,8 +189,7 @@ class PlaybackState extends ChangeNotifier {
         _audioCache[key] = bytes;
       }
 
-      final mime =
-          provider == AiProviderType.gemini ? "audio/wav" : "audio/mpeg";
+      final mime = cachedAudioMimeType(provider);
       await _audio.stop();
       await _audio.playBytes(bytes, mimeType: mime);
       _currentAudioKey = key;

@@ -16,7 +16,7 @@
       "fast": "gpt-image-1-mini",
       "pro": "gpt-image-2"
     },
-    "tts": "gpt-4o-mini-tts",
+    "tts": "gpt-realtime-2.1-mini",
     "realtime": {
       "transcription": "gpt-live-transcribe",
       "translation": "gpt-realtime-translate"

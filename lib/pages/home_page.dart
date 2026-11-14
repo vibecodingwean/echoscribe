@@ -289,33 +289,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _maybeShowLaunchOverlay(bool hasInitialShare) async {
     if (!mounted) return;
     final secure = _sl.secureStorage;
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final releaseVersionCode = isAndroid
+        ? WhatsNewCopy.androidReleaseVersionCode
+        : WhatsNewCopy.releaseVersionCode;
     final kind = decideLaunchOverlay(
       welcomeSeen: await secure.readWelcomeSeen(),
       lastWhatsNewVersionCode: await secure.readWhatsNewVersionCode(),
-      currentVersionCode: WhatsNewCopy.releaseVersionCode,
+      currentVersionCode: releaseVersionCode,
       hasInitialShare: hasInitialShare,
     );
     if (!mounted || kind == LaunchOverlayKind.none) return;
     final isWelcome = kind == LaunchOverlayKind.welcome;
     final confirmed = await showLaunchOverlayDialog(
       context: context,
+      celebrateIos: isAndroid,
       title: isWelcome ? WhatsNewCopy.welcomeTitle : WhatsNewCopy.whatsNewTitle,
       bullets: isWelcome
           ? (defaultTargetPlatform == TargetPlatform.iOS
               ? WhatsNewCopy.iosWelcomeBullets
               : WhatsNewCopy.welcomeBullets)
-          : WhatsNewCopy.whatsNewBullets,
-      buttonLabel:
-          isWelcome ? WhatsNewCopy.welcomeButton : WhatsNewCopy.whatsNewButton,
+          : (isAndroid
+              ? WhatsNewCopy.androidWhatsNewBullets
+              : WhatsNewCopy.whatsNewBullets),
+      buttonLabel: isWelcome
+          ? WhatsNewCopy.welcomeButton
+          : (isAndroid
+              ? WhatsNewCopy.androidWhatsNewButton
+              : WhatsNewCopy.whatsNewButton),
     );
     if (!confirmed) return;
     if (isWelcome) {
       await secure.saveWelcomeSeen(true);
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
-        await secure.saveWhatsNewVersionCode(WhatsNewCopy.releaseVersionCode);
+      if (isAndroid || defaultTargetPlatform == TargetPlatform.iOS) {
+        await secure.saveWhatsNewVersionCode(releaseVersionCode);
       }
     } else {
-      await secure.saveWhatsNewVersionCode(WhatsNewCopy.releaseVersionCode);
+      await secure.saveWhatsNewVersionCode(releaseVersionCode);
     }
   }
 

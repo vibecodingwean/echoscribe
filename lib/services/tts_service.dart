@@ -6,6 +6,7 @@ import 'package:echoscribe/services/debug_console.dart';
 import 'package:echoscribe/models/enums.dart';
 import 'package:echoscribe/models/app_exception.dart';
 import 'package:echoscribe/services/provider_consent_service.dart';
+import 'package:echoscribe/services/openai_realtime_speech.dart';
 
 import 'package:echoscribe/config/prompts.dart';
 
@@ -16,14 +17,17 @@ class TtsService {
   final ProviderConsentService? _consent;
   final Duration requestTimeout;
   final Duration shortOpenAiRequestTimeout;
+  final OpenAiRealtimeSpeech _openAiSpeech;
 
   TtsService({
     http.Client? client,
     ProviderConsentService? consent,
+    OpenAiRealtimeSpeech? openAiSpeech,
     this.requestTimeout = const Duration(seconds: 120),
     this.shortOpenAiRequestTimeout = const Duration(seconds: 15),
   })  : _client = client ?? http.Client(),
-        _consent = consent;
+        _consent = consent,
+        _openAiSpeech = openAiSpeech ?? OpenAiRealtimeSpeech();
 
   Future<http.Response> _post(
     Uri uri, {
@@ -54,13 +58,12 @@ class TtsService {
     }
   }
 
-  // OpenAI TTS: returns MP3 bytes
+  // OpenAI Realtime TTS: returns a complete WAV file.
   Future<Uint8List> generateSpeechOpenAI({
     required String apiKey,
     required String text,
     String model = AiModelConfig.openAiTts,
     String voice = 'alloy',
-    String responseFormat = 'mp3',
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return Uint8List(0);
@@ -69,54 +72,21 @@ class TtsService {
         dataType: 'text from a transcript or summary',
         purpose: 'speech generation');
 
-    final uri = Uri.parse('https://api.openai.com/v1/audio/speech');
-    final headers = {
-      'Authorization': 'Bearer $apiKey',
-      'Content-Type': 'application/json',
-    };
-    final body = json.encode({
-      'model': model,
-      'input': trimmed,
-      'voice': voice,
-      'response_format': responseFormat,
-    });
-
-    final sw = Stopwatch()..start();
-    // Keep console noise minimal; use concise start/end log lines
-    DebugConsole.logApiStart(
-        method: 'POST',
-        url: uri,
-        requestBytes: utf8.encode(body).length,
-        note: 'OpenAI TTS');
-    final res = await _post(
-      uri,
-      headers: headers,
-      body: body,
-      timeout: trimmed.runes.length <= _shortOpenAiMaxCharacters
-          ? shortOpenAiRequestTimeout
-          : null,
+    final timeout = trimmed.runes.length <= _shortOpenAiMaxCharacters &&
+            shortOpenAiRequestTimeout < requestTimeout
+        ? shortOpenAiRequestTimeout
+        : requestTimeout;
+    return _openAiSpeech.generate(
+      apiKey: apiKey,
+      text: trimmed,
+      model: model,
+      voice: voice,
+      timeout: timeout,
+      canTransferNow: _consent == null
+          ? null
+          : () => _consent.canTransferNow(AiProviderType.openai,
+              use: AiDataUse.speech),
     );
-    sw.stop();
-    DebugConsole.logApiEnd(
-        status: res.statusCode,
-        elapsedMs: sw.elapsedMilliseconds,
-        responseBytes: res.bodyBytes.length);
-
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return Uint8List.fromList(res.bodyBytes);
-    }
-
-    // Try to extract error message
-    String reason = 'OpenAI TTS failed (${res.statusCode})';
-    try {
-      final data =
-          json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      final msg = data['error']?['message'];
-      if (msg is String && msg.isNotEmpty) reason = msg;
-    } catch (_) {
-      // ignore
-    }
-    throw Exception(reason);
   }
 
   Future<Uint8List> generateSpeechGemini({

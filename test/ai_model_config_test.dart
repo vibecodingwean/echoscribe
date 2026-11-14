@@ -55,7 +55,7 @@ void main() {
       );
       expect(AiModelConfig.elevenLabsTts, 'eleven_multilingual_v2');
       expect(AiModelConfig.elevenLabsTtsVoice, 'vChnJZ1Cu89g2XXumPfT');
-      expect(AiModelConfig.openAiTts, 'gpt-4o-mini-tts');
+      expect(AiModelConfig.openAiTts, 'gpt-realtime-2.1-mini');
       expect(AiModelConfig.openAiReasoningEffort(pro: false), 'none');
       expect(AiModelConfig.openAiReasoningEffort(pro: true), 'medium');
     });

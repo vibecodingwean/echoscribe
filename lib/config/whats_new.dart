@@ -1,4 +1,12 @@
 class WhatsNewCopy {
+  static const int androidReleaseVersionCode = 135;
+  static const String androidWhatsNewButton = 'Let’s celebrate!';
+  static const List<String> androidWhatsNewBullets = [
+    'EchoScribe for iPhone is available in the App Store.',
+    'Share the App Store link with your iPhone friends.',
+    'Find the iPhone link again in Settings.',
+  ];
+
   static const int releaseVersionCode = 122;
 
   static const String welcomeTitle = 'Welcome to Echo Scribe';

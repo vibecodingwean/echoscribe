@@ -61,7 +61,7 @@ Need a result in another language? Change the target language via the globe icon
 Double-tap any transcription or summary to enter an immersive, distraction-free reading mode with smooth animations.
 
 ### 🔊 Text-to-Speech (TTS)
-Listen to your summaries on the go. Supports high-quality neural voices from OpenAI (MP3), Google Gemini 3.8 Flash TTS (WAV), xAI Grok (MP3), and ElevenLabs (MP3, optional Voice ID) with local caching.
+Listen to your summaries on the go. Android Internal candidates use OpenAI Realtime 2.1 Mini (`gpt-realtime-2.1-mini`, WAV) for read-aloud; the Production rollout is pending. Supports high-quality neural voices from OpenAI, Google Gemini 3.8 Flash TTS (WAV), xAI Grok (MP3), and ElevenLabs (MP3, optional Voice ID) with local caching.
 
 ---
 

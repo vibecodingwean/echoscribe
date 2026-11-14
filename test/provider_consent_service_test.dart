@@ -10,8 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+import 'package:echoscribe/services/openai_realtime_speech.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,13 +45,15 @@ void main() {
         isFalse);
   });
 
-  test('denied speech generation sends no HTTP request', () async {
+  test('denied speech generation opens no speech connection', () async {
     var requests = 0;
     final service = TtsService(
-      client: MockClient((_) async {
-        requests++;
-        return http.Response('unexpected request', 500);
-      }),
+      openAiSpeech: OpenAiRealtimeSpeech(
+        connector: (url, {headers, customClient}) async {
+          requests++;
+          throw StateError('Unexpected speech connection');
+        },
+      ),
       consent: ProviderConsentService(requestPermission: (_) async => false),
     );
 

@@ -57,8 +57,9 @@ void main() {
     );
   });
 
-  test('existing +115 through +121 users see +122 whats new once', () {
-    expect(WhatsNewCopy.releaseVersionCode, 122);
+  test('existing users see the iPhone announcement once, never over a share',
+      () {
+    expect(WhatsNewCopy.androidReleaseVersionCode, 135);
     for (final (previousVersion, shared, expected) in [
       (115, false, LaunchOverlayKind.whatsNew),
       (117, false, LaunchOverlayKind.whatsNew),
@@ -67,13 +68,16 @@ void main() {
       (119, false, LaunchOverlayKind.whatsNew),
       (120, false, LaunchOverlayKind.whatsNew),
       (121, false, LaunchOverlayKind.whatsNew),
-      (122, false, LaunchOverlayKind.none),
+      (122, false, LaunchOverlayKind.whatsNew),
+      (134, false, LaunchOverlayKind.whatsNew),
+      (134, true, LaunchOverlayKind.none),
+      (135, false, LaunchOverlayKind.none),
     ]) {
       expect(
         decideLaunchOverlay(
           welcomeSeen: true,
           lastWhatsNewVersionCode: previousVersion,
-          currentVersionCode: WhatsNewCopy.releaseVersionCode,
+          currentVersionCode: WhatsNewCopy.androidReleaseVersionCode,
           hasInitialShare: shared,
         ),
         expected,
