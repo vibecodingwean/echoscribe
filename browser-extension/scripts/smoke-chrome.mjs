@@ -52,6 +52,11 @@ try {
           status: 200, headers: { 'content-type': 'application/json' },
         });
       }
+      if (url.includes('api.openai.com')) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'Mocked OpenAI summary.' } }] }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
       return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Mocked provider summary.' }] }), {
         status: 200, headers: { 'content-type': 'application/json' },
       });
@@ -111,7 +116,30 @@ try {
   assert.equal(xaiResult.summary, 'Mocked xAI summary.');
   assert.equal(xaiRequest?.url, 'https://api.x.ai/v1/chat/completions');
   assert.equal(xaiRequest?.body?.model, 'grok-4.7');
-  console.log('chrome_smoke=PASS models=claude-haiku-5-5,gemini-4-argon,grok-4.7 consent=verified');
+  await page.locator('#provider').selectOption('openai');
+  assert.deepEqual(await page.locator('#model option').allTextContents(), [
+    'Fast — gpt-6-luna', 'Pro — gpt-6.2-astra',
+  ]);
+  const openaiSaved = await page.evaluate(() => chrome.runtime.sendMessage({
+    type: 'saveSettings',
+    settings: { provider: 'openai', models: { openai: 'gpt-6-astra' } },
+    apiKey: { provider: 'openai', value: 'placeholder-openai-only' },
+  }));
+  assert.equal(openaiSaved.ok, true);
+  assert.equal(openaiSaved.settings.models.openai, 'gpt-6.2-astra');
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#model')?.value === 'gpt-6.2-astra');
+  await page.locator('#provider-consent-toggle').click();
+  await page.getByText('Transfer allowed', { exact: true }).waitFor();
+  const openaiResult = await page.evaluate(() => chrome.runtime.sendMessage({
+    type: 'summarizePayload', page: { title: 'Fixture', text: 'A short synthetic sentence.' }, targetLanguage: 'en'
+  }));
+  const openaiRequest = await worker.evaluate(() => globalThis.__echoscribeSmoke || null);
+  assert.equal(openaiResult.ok, true);
+  assert.equal(openaiResult.summary, 'Mocked OpenAI summary.');
+  assert.equal(openaiRequest?.url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(openaiRequest?.body?.model, 'gpt-6.2-astra');
+  console.log('chrome_smoke=PASS models=claude-haiku-5-5,gemini-4-argon,grok-4.7,gpt-6.2-astra consent=verified');
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

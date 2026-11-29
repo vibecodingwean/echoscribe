@@ -1,7 +1,7 @@
 export const PROVIDERS = Object.freeze({
   openai: {
     label: 'OpenAI', defaultModel: 'gpt-6-luna',
-    models: [{ id: 'gpt-6-luna', tier: 'Fast' }, { id: 'gpt-6-astra', tier: 'Pro' }]
+    models: [{ id: 'gpt-6-luna', tier: 'Fast' }, { id: 'gpt-6.2-astra', tier: 'Pro' }]
   },
   anthropic: {
     label: 'Anthropic', defaultModel: 'claude-haiku-5-5',

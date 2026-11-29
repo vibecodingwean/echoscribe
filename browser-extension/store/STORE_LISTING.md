@@ -12,6 +12,10 @@ Summarize webpages, selected text, and PDFs with your own cloud AI provider and 
 
 EchoScribe Web Summary turns long webpages, selected passages, and text-based PDFs into clear summaries.
 
+## What's new in 1.0.11
+
+OpenAI Pro now suggests GPT-6.2 Astra. Existing GPT-6 Astra and older OpenAI Pro selections move to GPT-6.2 Astra; other model choices remain available.
+
 **Your provider, your model**
 
 Choose OpenAI, Anthropic, Google Gemini, or xAI. Select a curated Fast or Pro model; an explicit model-list refresh can add compatible choices reported by the provider API.

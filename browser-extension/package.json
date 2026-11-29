@@ -1,6 +1,6 @@
 {
   "name": "echoscribe-web-summary-extension",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "private": true,
   "description": "EchoScribe Chrome webpage and PDF summarizer",
   "type": "module",

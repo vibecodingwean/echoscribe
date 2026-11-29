@@ -8,12 +8,19 @@ const DEPRECATED_MODELS = Object.freeze({
   'gemini-3.1-pro-preview': 'gemini-4-argon',
   'grok-4.5': 'grok-4.7',
   'grok-4.6': 'grok-4.7',
-  'gpt-5.6-sol': 'gpt-6-astra',
-  'gpt-5.6-terra': 'gpt-6-luna',
   'claude-sonnet-5': 'claude-haiku-5-5',
   'claude-sonnet-5-5': 'claude-haiku-5-5',
   'claude-opus-5': 'claude-opus-5-5'
 });
+const OPENAI_DEPRECATED_MODELS = Object.freeze({
+  'gpt-5.6-sol': 'gpt-6.2-astra',
+  'gpt-6-astra': 'gpt-6.2-astra',
+  'gpt-5.6-terra': 'gpt-6-luna'
+});
+
+export function migrateModel(provider, model) {
+  return (provider === 'openai' ? OPENAI_DEPRECATED_MODELS[model] : undefined) || DEPRECATED_MODELS[model] || model;
+}
 
 export function defaultSettings() {
   return {
@@ -35,7 +42,7 @@ export function normalizeSettings(value = {}) {
 
   for (const id of Object.keys(PROVIDERS)) {
     const model = String(value.models?.[id] ?? '').trim();
-    if (model) models[id] = (DEPRECATED_MODELS[model] || model).slice(0, 200);
+    if (model) models[id] = migrateModel(id, model).slice(0, 200);
     apiKeys[id] = String(value.apiKeys?.[id] ?? '').trim().slice(0, 10_000);
     providerConsent[id] = value.providerConsent?.[id] === true;
   }

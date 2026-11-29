@@ -48,17 +48,29 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ models: { xai: 'grok-4.6' } }).models.xai).toBe('grok-4.7');
   });
 
-  it('migrates retained OpenAI Pro defaults to GPT-6 Astra', () => {
+  it('migrates retained OpenAI Pro defaults to GPT-6.2 Astra', () => {
     const settings = normalizeSettings({
       provider: 'openai',
       models: { openai: 'gpt-5.6-sol' }
     });
-    expect(settings.models.openai).toBe('gpt-6-astra');
+    expect(settings.models.openai).toBe('gpt-6.2-astra');
   });
 
-  it('migrates retained Fast and Anthropic Pro choices without changing Astra', () => {
+  it('keeps OpenAI aliases when they are saved for other providers', () => {
+    const settings = normalizeSettings({
+      provider: 'openai',
+      models: { openai: 'gpt-6-astra', anthropic: 'gpt-6-astra', gemini: 'gpt-5.6-sol', xai: 'gpt-5.6-terra' }
+    });
+    expect(settings.models).toMatchObject({
+      openai: 'gpt-6.2-astra', anthropic: 'gpt-6-astra', gemini: 'gpt-5.6-sol', xai: 'gpt-5.6-terra'
+    });
+  });
+
+  it('migrates retained Fast and Anthropic Pro choices while preserving custom choices', () => {
     expect(normalizeSettings({ models: { openai: 'gpt-5.6-terra' } }).models.openai).toBe('gpt-6-luna');
-    expect(normalizeSettings({ models: { openai: 'gpt-6-astra' } }).models.openai).toBe('gpt-6-astra');
+    expect(normalizeSettings({ models: { openai: 'gpt-6-astra' } }).models.openai).toBe('gpt-6.2-astra');
+    expect(normalizeSettings({ models: { openai: 'gpt-6.2-astra' } }).models.openai).toBe('gpt-6.2-astra');
+    expect(normalizeSettings({ models: { openai: 'gpt-user-choice' } }).models.openai).toBe('gpt-user-choice');
     expect(normalizeSettings({ models: { anthropic: 'claude-sonnet-5' } }).models.anthropic).toBe('claude-haiku-5-5');
     expect(normalizeSettings({ models: { anthropic: 'claude-sonnet-5-5' } }).models.anthropic).toBe('claude-haiku-5-5');
     expect(normalizeSettings({ models: { anthropic: 'claude-user-choice' } }).models.anthropic).toBe('claude-user-choice');

@@ -33,7 +33,7 @@ function setup() {
     return { ok: true };
   }) } };
   const document = optionsDocument();
-  return { document, api, controller: bindOptions(document, api, () => true) };
+  return { document, api, settings, controller: bindOptions(document, api, () => true) };
 }
 
 const modelOptions = (document) => [...document.querySelectorAll('#model option')]
@@ -76,6 +76,34 @@ describe('options', () => {
     ]);
     expect(document.querySelector('#fetch-models').textContent).toBe('Model list updated');
     expect(document.querySelector('#model-refresh-help').textContent).toContain('Model list updated. 2 models are available');
+  });
+
+  it('deduplicates refreshed OpenAI aliases before they can be selected and saved', async () => {
+    const { document, api, settings, controller } = setup();
+    await controller.ready;
+    settings.provider = 'openai';
+    const provider = document.querySelector('#provider');
+    provider.value = 'openai';
+    provider.dispatchEvent(new document.defaultView.Event('change'));
+    await controller.toggleProviderConsent();
+    document.querySelector('#api-key').value = 'placeholder-only';
+    const originalSend = api.runtime.sendMessage.getMockImplementation();
+    api.runtime.sendMessage.mockImplementation((message) => message.type === 'listModels'
+      ? Promise.resolve({ ok: true, models: ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-5.6-sol', 'gpt-custom'] })
+      : originalSend(message));
+
+    await controller.fetchModels();
+    expect(modelOptions(document)).toEqual([
+      { value: 'gpt-6-luna', label: 'Fast — gpt-6-luna' },
+      { value: 'gpt-6.2-astra', label: 'Pro — gpt-6.2-astra' },
+      { value: 'gpt-custom', label: 'API — gpt-custom' }
+    ]);
+    expect(document.querySelector('#status').textContent).toBe('2 models loaded.');
+    expect(document.querySelector('#model-refresh-help').textContent).toBe('Model list updated. 2 models are available.');
+    document.querySelector('#model').value = 'gpt-custom';
+    await controller.save();
+    const save = api.runtime.sendMessage.mock.calls.filter(([message]) => message.type === 'saveSettings').at(-1)[0];
+    expect(save.settings.models.openai).toBe('gpt-custom');
   });
 
   it('explains that a key is required and never contacts a provider without one', async () => {
@@ -125,15 +153,15 @@ describe('options', () => {
     provider.dispatchEvent(new document.defaultView.Event('change'));
     expect(modelOptions(document)).toEqual([
       { value: 'gpt-6-luna', label: 'Fast — gpt-6-luna' },
-      { value: 'gpt-6-astra', label: 'Pro — gpt-6-astra' }
+      { value: 'gpt-6.2-astra', label: 'Pro — gpt-6.2-astra' }
     ]);
-    model.value = 'gpt-6-astra';
+    model.value = 'gpt-6.2-astra';
     provider.value = 'gemini';
     provider.dispatchEvent(new document.defaultView.Event('change'));
     expect(model.value).toBe('gemini-4-argon');
     provider.value = 'openai';
     provider.dispatchEvent(new document.defaultView.Event('change'));
-    expect(model.value).toBe('gpt-6-astra');
+    expect(model.value).toBe('gpt-6.2-astra');
   });
 
   it('resets the prompt and clears local data after confirmation', async () => {

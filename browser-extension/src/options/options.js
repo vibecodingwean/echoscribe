@@ -1,6 +1,6 @@
 import { PROVIDERS } from '../shared/constants.js';
 import { DEFAULT_SUMMARY_PROMPT } from '../shared/prompt.js';
-import { defaultSettings, normalizeSettings } from '../shared/settings.js';
+import { defaultSettings, migrateModel, normalizeSettings } from '../shared/settings.js';
 
 function normalizePublicSettings(value = {}) {
   const normalized = normalizeSettings(value);
@@ -124,7 +124,8 @@ export function bindOptions(document, api, confirmAction = (message) => window.c
 
       const selectedModel = elements.model.value;
       const existing = new Set([...elements.model.options].map((option) => option.value));
-      for (const model of response.models) {
+      const returnedModels = new Set(response.models.map((model) => migrateModel(provider, model)));
+      for (const model of returnedModels) {
         if (existing.has(model)) continue;
         const option = document.createElement('option');
         option.value = model;
@@ -133,8 +134,8 @@ export function bindOptions(document, api, confirmAction = (message) => window.c
         existing.add(model);
       }
       elements.model.value = selectedModel;
-      elements.status.textContent = `${response.models.length} models loaded.`;
-      showRefreshProgress('Model list updated', `Model list updated. ${response.models.length} models are available.`);
+      elements.status.textContent = `${returnedModels.size} models loaded.`;
+      showRefreshProgress('Model list updated', `Model list updated. ${returnedModels.size} models are available.`);
     } catch (error) {
       elements.status.textContent = error?.message || 'Models could not be loaded.';
       showRefreshProgress('Refresh failed', `Refresh failed. ${elements.status.textContent}`);
