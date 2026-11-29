@@ -16,6 +16,8 @@ class ContentState extends ChangeNotifier {
 
   final HistoryWriter _historyWriter;
   Future<void> _historySaveQueue = Future<void>.value();
+  int _documentRevision = 0;
+  int get documentRevision => _documentRevision;
 
   OutputMode _outputMode = OutputMode.transcription;
   bool _isRecording = false;
@@ -70,12 +72,16 @@ class ContentState extends ChangeNotifier {
   }
 
   void setCurrentTranscript(String text, {bool isSource = false}) {
+    if (isSource) _documentRevision++;
     currentTranscript.value = text;
-    if (isSource) sourceTranscript.value = text;
+    if (isSource) {
+      sourceTranscript.value = text;
+    }
     notifyListeners(); // Still notify for general state changes if needed
   }
 
   void setSourceTranscript(String text) {
+    _documentRevision++;
     sourceTranscript.value = text;
     notifyListeners();
   }
@@ -91,6 +97,7 @@ class ContentState extends ChangeNotifier {
   }
 
   void clearTranscription() {
+    _documentRevision++;
     currentTranscript.value = "";
     sourceTranscript.value = "";
     currentSummary.value = "";

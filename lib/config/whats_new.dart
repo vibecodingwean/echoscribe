@@ -1,10 +1,10 @@
 class WhatsNewCopy {
-  static const int androidReleaseVersionCode = 135;
+  static const int androidReleaseVersionCode = 138;
   static const String androidWhatsNewButton = 'Let’s celebrate!';
   static const List<String> androidWhatsNewBullets = [
-    'EchoScribe for iPhone is available in the App Store.',
-    'Share the App Store link with your iPhone friends.',
-    'Find the iPhone link again in Settings.',
+    'Summarize and translate with GPT-6.2 Astra Pro.',
+    'Create transcript images with GPT Image 2.6 Sunburst.',
+    'Sharing or clearing during translation no longer replaces new text or leaves the app busy.',
   ];
 
   static const int releaseVersionCode = 122;

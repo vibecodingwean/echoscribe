@@ -32,8 +32,10 @@ void main() {
   group('AI model defaults', () {
     test('OpenAI preserves fast and pro reasoning roles', () {
       expect(AiModelConfig.openAiSummary(pro: false), 'gpt-6-luna');
-      expect(AiModelConfig.openAiSummary(pro: true), 'gpt-6-astra');
-      expect(AiModelConfig.openAiTranslation(pro: true), 'gpt-6-astra');
+      expect(AiModelConfig.openAiSummary(pro: true), 'gpt-6.2-astra');
+      expect(AiModelConfig.openAiTranslation(pro: true), 'gpt-6.2-astra');
+      expect(AiModelConfig.openAiImage(pro: false), 'gpt-image-2.6-flare');
+      expect(AiModelConfig.openAiImage(pro: true), 'gpt-image-2.6-sunburst');
       expect(
         AiModelConfig.openAiTranscription(pro: false),
         'gpt-transcribe',

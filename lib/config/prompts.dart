@@ -89,17 +89,17 @@ const String kDefaultDictationPrompt =
 class AiModelConfig {
   // ---------- OpenAI ----------
   // Pro models
-  static const String openAiSummaryPro = 'gpt-6-astra';
-  static const String openAiTranslationPro = 'gpt-6-astra';
+  static const String openAiSummaryPro = 'gpt-6.2-astra';
+  static const String openAiTranslationPro = 'gpt-6.2-astra';
   static const String openAiTranscriptionPro = 'gpt-transcribe';
-  static const String openAiImagePro = 'gpt-image-2';
+  static const String openAiImagePro = 'gpt-image-2.6-sunburst';
   static const String openAiReasoningEffortPro = 'medium';
 
   // Fast models
   static const String openAiSummaryFast = 'gpt-6-luna';
   static const String openAiTranslationFast = 'gpt-6-luna';
   static const String openAiTranscriptionFast = 'gpt-transcribe';
-  static const String openAiImageFast = 'gpt-image-1-mini';
+  static const String openAiImageFast = 'gpt-image-2.6-flare';
   static const String openAiTts = 'gpt-realtime-2.1-mini';
   static const String openAiRealtimeTranscription = 'gpt-live-transcribe';
   static const String openAiRealtimeTranslation = 'gpt-realtime-translate';

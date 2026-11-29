@@ -44,6 +44,180 @@ void main() {
     }
   });
 
+  test('reprocessing stops when its page is disposed during translation',
+      () async {
+    final content = ContentState()..setSourceTranscript('Original note');
+    final provider = PausingTranslationAiProvider();
+    final controller = buildController(
+      settings: SettingsState()
+        ..setOpenAiKey('session-key')
+        ..setTargetLanguageCode('de'),
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+
+    final reprocessing = controller.reprocessOriginalTranscript();
+    await provider.translationEntered.future;
+    controller.dispose();
+    content.dispose();
+    provider.completeTranslation();
+
+    await expectLater(reprocessing, completes);
+  });
+
+  test('new shared text supersedes an in-flight language reprocess', () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setSourceTranscript('Old note');
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setTargetLanguageCode('de');
+    final provider = PausingTranslationAiProvider();
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+
+    final reprocessing = controller.reprocessOriginalTranscript();
+    await provider.translationEntered.future;
+    settings.setTargetLanguageCode('auto');
+    expect(await controller.processSharedText('New shared note'), isTrue);
+    provider.completeTranslation();
+    await reprocessing;
+
+    expect(content.sourceTranscriptValue, 'New shared note');
+    expect(content.currentTranscriptValue, 'New shared note');
+    expect(content.history.single.transcript, 'New shared note');
+    expect(content.currentSummaryValue, 'summary');
+    expect(content.clipboardWrites, 1);
+    expect(content.isTranscribing, isFalse);
+  });
+
+  test('new shared text supersedes the reprocess completion delay', () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setSourceTranscript('Old note');
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setTargetLanguageCode('de');
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(TrackingAiProvider()),
+    );
+
+    final reprocessing = controller.reprocessOriginalTranscript();
+    await Future<void>.delayed(Duration.zero);
+    expect(content.currentTranscriptValue,
+        contains('Translation completed successfully'));
+    settings.setTargetLanguageCode('auto');
+    expect(await controller.processSharedText('New shared note'), isTrue);
+    await reprocessing;
+
+    expect(content.sourceTranscriptValue, 'New shared note');
+    expect(content.currentTranscriptValue, 'New shared note');
+    expect(content.history.single.transcript, 'New shared note');
+    expect(content.clipboardWrites, 1);
+  });
+
+  test('a URL document replacement bypassing the controller stops reprocess',
+      () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setSourceTranscript('Old note');
+    final provider = PausingTranslationAiProvider();
+    final controller = buildController(
+      settings: SettingsState()
+        ..setOpenAiKey('session-key')
+        ..setTargetLanguageCode('de'),
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+
+    final reprocessing = controller.reprocessOriginalTranscript();
+    await provider.translationEntered.future;
+    final oldRevision = content.documentRevision;
+    content.clearTranscription(); // URL handler starts a new document directly.
+    content.setTranscribing(true);
+    content.setCurrentTranscript('https://example.test/article');
+    content.setSourceTranscript('New URL article');
+    expect(content.documentRevision, greaterThan(oldRevision));
+    provider.completeTranslation();
+    await reprocessing;
+
+    expect(content.sourceTranscriptValue, 'New URL article');
+    expect(content.currentTranscriptValue, 'https://example.test/article');
+    expect(content.isTranscribing, isTrue);
+    expect(content.clipboardWrites, 0);
+  });
+
+  test('explicit Clear releases progress while reprocessing is pending',
+      () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setSourceTranscript('Old note');
+    final provider = PausingTranslationAiProvider();
+    final controller = buildController(
+      settings: SettingsState()
+        ..setOpenAiKey('session-key')
+        ..setTargetLanguageCode('de'),
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+
+    final reprocessing = controller.reprocessOriginalTranscript();
+    await provider.translationEntered.future;
+    expect(content.isTranscribing, isTrue);
+    controller.cancelActiveOperations(); // HomePage Clear path.
+    content.clearTranscription();
+    expect(content.isTranscribing, isFalse);
+    provider.completeTranslation();
+    await reprocessing;
+    expect(content.currentTranscriptValue, isEmpty);
+    expect(content.isTranscribing, isFalse);
+    expect(content.clipboardWrites, 0);
+  });
+
+  test('a newer language reprocess keeps ownership of the progress state',
+      () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setSourceTranscript('Original note');
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setTargetLanguageCode('de');
+    final provider = SequencedTranslationAiProvider();
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+
+    final first = controller.reprocessOriginalTranscript();
+    await provider.firstEntered.future;
+    settings.setTargetLanguageCode('fr');
+    final second = controller.reprocessOriginalTranscript();
+    await provider.secondEntered.future;
+    provider.completeFirst();
+    await first;
+    expect(content.isTranscribing, isTrue);
+    expect(content.currentTranscriptValue, contains('fr'));
+
+    provider.completeSecond();
+    await second;
+    expect(content.currentTranscriptValue, 'Second translation');
+    expect(content.clipboardWrites, 1);
+    expect(content.isTranscribing, isFalse);
+  });
+
   test('iOS denies realtime connection before provider consent', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -1337,6 +1511,54 @@ class TrackingAiProvider implements AiProvider {
     required String model,
   }) =>
       throw UnimplementedError();
+}
+
+class PausingTranslationAiProvider extends TrackingAiProvider {
+  final translationEntered = Completer<void>();
+  final _allowTranslation = Completer<void>();
+
+  void completeTranslation() => _allowTranslation.complete();
+
+  @override
+  Future<String> translate({
+    required String apiKey,
+    required String text,
+    required String targetLanguageCode,
+    required String model,
+    String? reasoningEffort,
+  }) async {
+    translationEntered.complete();
+    await _allowTranslation.future;
+    return 'Translated note';
+  }
+}
+
+class SequencedTranslationAiProvider extends TrackingAiProvider {
+  final firstEntered = Completer<void>();
+  final secondEntered = Completer<void>();
+  final _first = Completer<String>();
+  final _second = Completer<String>();
+  int _calls = 0;
+
+  void completeFirst() => _first.complete('First translation');
+  void completeSecond() => _second.complete('Second translation');
+
+  @override
+  Future<String> translate({
+    required String apiKey,
+    required String text,
+    required String targetLanguageCode,
+    required String model,
+    String? reasoningEffort,
+  }) {
+    _calls++;
+    if (_calls == 1) {
+      firstEntered.complete();
+      return _first.future;
+    }
+    secondEntered.complete();
+    return _second.future;
+  }
 }
 
 class FixedAiProviderFactory extends AiProviderFactory {

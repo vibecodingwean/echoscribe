@@ -2,19 +2,19 @@
   "openai": {
     "summary": {
       "fast": "gpt-6-luna",
-      "pro": "gpt-6-astra"
+      "pro": "gpt-6.2-astra"
     },
     "translation": {
       "fast": "gpt-6-luna",
-      "pro": "gpt-6-astra"
+      "pro": "gpt-6.2-astra"
     },
     "transcription": {
       "fast": "gpt-transcribe",
       "pro": "gpt-transcribe"
     },
     "image": {
-      "fast": "gpt-image-1-mini",
-      "pro": "gpt-image-2"
+      "fast": "gpt-image-2.6-flare",
+      "pro": "gpt-image-2.6-sunburst"
     },
     "tts": "gpt-realtime-2.1-mini",
     "realtime": {

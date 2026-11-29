@@ -1,3 +1,4 @@
+import 'package:echoscribe/config/whats_new.dart';
 import 'package:echoscribe/widgets/whats_new_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,8 +11,8 @@ void main() {
         onPressed: () => showLaunchOverlayDialog(
           context: context,
           title: "What's new",
-          bullets: const ['Your API key, your data.'],
-          buttonLabel: 'Let’s celebrate!',
+          bullets: WhatsNewCopy.androidWhatsNewBullets,
+          buttonLabel: WhatsNewCopy.androidWhatsNewButton,
           celebrateIos: celebrate,
         ),
         child: const Text('open'),
@@ -27,6 +28,9 @@ void main() {
     expect(find.text('Hello, iPhone!'), findsOneWidget);
     expect(find.text('EchoScribe is now on iOS.'), findsOneWidget);
     expect(find.text('Open in the App Store'), findsOneWidget);
+    expect(find.textContaining('GPT-6.2 Astra Pro'), findsOneWidget);
+    expect(find.textContaining('GPT Image 2.6 Sunburst'), findsOneWidget);
+    expect(find.textContaining('Sharing or clearing'), findsOneWidget);
     await tester.ensureVisible(find.text('Let’s celebrate!'));
     await tester.tap(find.text('Let’s celebrate!'));
     await tester.pumpAndSettle();
@@ -82,6 +86,9 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await open(tester);
     await tester.ensureVisible(find.text('Open in the App Store'));
+    expect(tester.takeException(), isNull);
+    await tester
+        .ensureVisible(find.text(WhatsNewCopy.androidWhatsNewBullets.last));
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('Let’s celebrate!'));
     await tester.tap(find.text('Let’s celebrate!'));

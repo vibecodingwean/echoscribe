@@ -45,6 +45,9 @@ class HomeController extends ChangeNotifier {
   ActiveRecordingSession? _finalizingRecordingSession;
   Future<void>? _recordingFinalization;
   bool _disposed = false;
+  int _reprocessGeneration = 0;
+  int _reprocessDocumentRevision = 0;
+  int? _activeReprocessGeneration;
   final RealtimeTranscriptionClient Function(AiProviderType provider)
       _realtimeClientFactory;
   final Future<void> Function(Duration duration) _waitForRealtimeFinalization;
@@ -122,6 +125,7 @@ class HomeController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _reprocessGeneration++;
     consent?.removeListener(_onConsentChanged);
     final session = _activeRecordingSession;
     _activeRecordingSession = null;
@@ -151,6 +155,11 @@ class HomeController extends ChangeNotifier {
   bool _isCurrentRecordingSession(ActiveRecordingSession session) =>
       !_disposed && identical(_activeRecordingSession, session);
 
+  bool _isCurrentReprocess(int generation) =>
+      !_disposed &&
+      generation == _reprocessGeneration &&
+      content.documentRevision == _reprocessDocumentRevision;
+
   void _requireCurrentRecordingSession(ActiveRecordingSession session) {
     if (!_isCurrentRecordingSession(session)) {
       throw const _RecordingStartCancelled();
@@ -164,6 +173,12 @@ class HomeController extends ChangeNotifier {
   }
 
   void cancelActiveOperations() {
+    final activeReprocess = _activeReprocessGeneration;
+    if (activeReprocess != null && _isCurrentReprocess(activeReprocess)) {
+      _reprocessGeneration++;
+      _activeReprocessGeneration = null;
+      content.setTranscribing(false);
+    }
     if (_imageOp != null) {
       _imageOp?.cancel();
       _imageOp = null;
@@ -240,6 +255,7 @@ class HomeController extends ChangeNotifier {
     String? translationModel,
     String? reasoningEffort,
     String? localAiLlmUrl,
+    int? reprocessGeneration,
   }) async {
     if (targetLanguage == 'auto') return text;
     final activeProvider = provider ?? settings.provider;
@@ -264,6 +280,11 @@ class HomeController extends ChangeNotifier {
         endpoint: localAiLlmUrl ?? settings.localAiLlmUrl,
         model: transModel,
       );
+      if (_disposed ||
+          (reprocessGeneration != null &&
+              !_isCurrentReprocess(reprocessGeneration))) {
+        return text;
+      }
       content.appendLogLine('✅ ${check.message}');
     }
     content.appendLogLine('🌍 Target: $targetLanguage');
@@ -275,7 +296,11 @@ class HomeController extends ChangeNotifier {
       model: transModel,
       reasoningEffort: activeReasoningEffort,
     );
-    content.appendLogLine('✅ Translation successful');
+    if (!_disposed &&
+        (reprocessGeneration == null ||
+            _isCurrentReprocess(reprocessGeneration))) {
+      content.appendLogLine('✅ Translation successful');
+    }
     return translated;
   }
 
@@ -289,6 +314,7 @@ class HomeController extends ChangeNotifier {
     String? targetLanguageCode,
     String? summaryPrompt,
     String? localAiLlmUrl,
+    int? reprocessGeneration,
   }) async {
     final activeProvider = provider ?? settings.provider;
     if (!activeProvider.supportsSummary) {
@@ -311,6 +337,11 @@ class HomeController extends ChangeNotifier {
         endpoint: localAiLlmUrl ?? settings.localAiLlmUrl,
         model: sumModel,
       );
+      if (_disposed ||
+          (reprocessGeneration != null &&
+              !_isCurrentReprocess(reprocessGeneration))) {
+        return '';
+      }
       content.appendLogLine('✅ ${check.message}');
     }
 
@@ -323,13 +354,23 @@ class HomeController extends ChangeNotifier {
       reasoningEffort: activeReasoningEffort,
     );
 
+    if (_disposed ||
+        (reprocessGeneration != null &&
+            !_isCurrentReprocess(reprocessGeneration))) {
+      return summary;
+    }
+
     content.setCurrentSummary(summary);
     await content.updateActiveHistoryAndPersist(
       summary: summary,
       mode: OutputMode.summary.name,
       text: summary,
     );
-    content.appendLogLine('✨ Summary generated (${summary.length} chars)');
+    if (!_disposed &&
+        (reprocessGeneration == null ||
+            _isCurrentReprocess(reprocessGeneration))) {
+      content.appendLogLine('✨ Summary generated (${summary.length} chars)');
+    }
     return summary;
   }
 
@@ -524,6 +565,7 @@ class HomeController extends ChangeNotifier {
       return false;
     }
 
+    _reprocessGeneration++;
     content.clearTranscription();
     content.setTranscribing(true);
 
@@ -591,6 +633,7 @@ class HomeController extends ChangeNotifier {
       return false;
     }
 
+    _reprocessGeneration++;
     content.clearTranscription();
     content.setTranscribing(true);
     content.appendLogLine('📄 Processing shared text...');
@@ -1322,6 +1365,9 @@ class HomeController extends ChangeNotifier {
       return;
     }
 
+    final generation = ++_reprocessGeneration;
+    _reprocessDocumentRevision = content.documentRevision;
+    _activeReprocessGeneration = generation;
     content.clearLog();
     content.setTranscribing(true);
 
@@ -1354,13 +1400,16 @@ class HomeController extends ChangeNotifier {
         ai,
         src,
         settings.targetLanguageCode,
+        reprocessGeneration: generation,
       );
+      if (!_isCurrentReprocess(generation)) return;
 
       logsBuffer.writeln('✅ Translation completed successfully!');
       updateDisplayWithLogs(translated);
 
       // Briefly keep the completed log visible before clearing it.
       await Future.delayed(const Duration(milliseconds: 800));
+      if (!_isCurrentReprocess(generation)) return;
 
       content.setCurrentTranscript(translated, isSource: false);
       await content.updateActiveHistoryAndPersist(
@@ -1368,31 +1417,42 @@ class HomeController extends ChangeNotifier {
         text: translated,
         language: settings.targetLanguageCode,
       );
+      if (!_isCurrentReprocess(generation)) return;
 
       if (content.isSummaryMode && content.currentSummaryValue.isNotEmpty) {
-        final summary = await _summarize(ai, translated);
+        final summary = await _summarize(
+          ai,
+          translated,
+          reprocessGeneration: generation,
+        );
+        if (!_isCurrentReprocess(generation)) return;
         try {
           await content.addToClipboard(summary);
-          showSuccess('Copied to clipboard');
+          if (_isCurrentReprocess(generation)) showSuccess('Copied to clipboard');
         } catch (_) {}
       } else {
         try {
           await content.addToClipboard(translated);
-          showSuccess('Copied to clipboard');
+          if (_isCurrentReprocess(generation)) showSuccess('Copied to clipboard');
         } catch (_) {}
       }
 
-      _logFinalResponse(translated);
+      if (_isCurrentReprocess(generation)) _logFinalResponse(translated);
     } on AppException catch (e) {
+      if (!_isCurrentReprocess(generation)) return;
       logsBuffer.writeln('⚠️ Error: ${e.userMessage}');
       updateDisplayWithLogs(src);
       showError(e.userMessage);
     } catch (e) {
+      if (!_isCurrentReprocess(generation)) return;
       logsBuffer.writeln('⚠️ Error: $e');
       updateDisplayWithLogs(src);
       showError('Re-processing failed');
     } finally {
-      content.setTranscribing(false);
+      if (_isCurrentReprocess(generation)) content.setTranscribing(false);
+      if (_activeReprocessGeneration == generation) {
+        _activeReprocessGeneration = null;
+      }
     }
   }
 
