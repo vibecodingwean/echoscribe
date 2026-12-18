@@ -5,14 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-      'retained Gemini Pro flag selects Argon without changing dedicated models',
+      'retained Gemini Pro flag selects Carbon without changing dedicated models',
       () {
     final settings = SettingsState()
       ..setProvider(AiProviderType.gemini)
       ..setGeminiPro(true);
-    expect(settings.summaryModel, 'gemini-4-argon');
-    expect(settings.translationModel, 'gemini-4-argon');
-    expect(settings.transcriptionModel, 'gemini-3.5-transcribe');
+    expect(settings.summaryModel, 'gemini-4-carbon');
+    expect(settings.translationModel, 'gemini-4-carbon');
+    expect(settings.transcriptionModel, 'gemini-transcribe-1');
     settings.setGeminiPro(false);
     expect(settings.summaryModel, 'gemini-3.8-flash');
     expect(settings.translationModel, 'gemini-3.8-flash');
@@ -32,8 +32,8 @@ void main() {
   group('AI model defaults', () {
     test('OpenAI preserves fast and pro reasoning roles', () {
       expect(AiModelConfig.openAiSummary(pro: false), 'gpt-6-luna');
-      expect(AiModelConfig.openAiSummary(pro: true), 'gpt-6.2-astra');
-      expect(AiModelConfig.openAiTranslation(pro: true), 'gpt-6.2-astra');
+      expect(AiModelConfig.openAiSummary(pro: true), 'gpt-6.3-astra');
+      expect(AiModelConfig.openAiTranslation(pro: true), 'gpt-6.3-astra');
       expect(AiModelConfig.openAiImage(pro: false), 'gpt-image-2.6-flare');
       expect(AiModelConfig.openAiImage(pro: true), 'gpt-image-2.6-sunburst');
       expect(
@@ -63,21 +63,21 @@ void main() {
     });
 
     test('Gemini and Anthropic preserve fast and pro roles', () {
-      expect(AiModelConfig.geminiSummary(pro: true), 'gemini-4-argon');
-      expect(AiModelConfig.geminiTranslation(pro: true), 'gemini-4-argon');
+      expect(AiModelConfig.geminiSummary(pro: true), 'gemini-4-carbon');
+      expect(AiModelConfig.geminiTranslation(pro: true), 'gemini-4-carbon');
       expect(AiModelConfig.geminiSummary(pro: false), 'gemini-3.8-flash');
       expect(AiModelConfig.geminiTranslation(pro: false), 'gemini-3.8-flash');
       expect(
         AiModelConfig.geminiTranscription(pro: false),
-        'gemini-3.5-transcribe',
+        'gemini-transcribe-1',
       );
       expect(
         AiModelConfig.geminiTranscription(pro: true),
-        'gemini-3.5-transcribe',
+        'gemini-transcribe-1',
       );
       expect(
         AiModelConfig.geminiRealtimeTranscription,
-        'gemini-3.5-transcribe-live',
+        'gemini-transcribe-live-1',
       );
       expect(AiModelConfig.geminiTts, 'gemini-3.8-flash-tts');
       expect(AiModelConfig.anthropicSummary(pro: false), 'claude-haiku-5-5');

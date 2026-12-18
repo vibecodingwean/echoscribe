@@ -48,6 +48,8 @@ class HomeController extends ChangeNotifier {
   int _reprocessGeneration = 0;
   int _reprocessDocumentRevision = 0;
   int? _activeReprocessGeneration;
+  int _polishGeneration = 0;
+  int? _activePolishGeneration;
   final RealtimeTranscriptionClient Function(AiProviderType provider)
       _realtimeClientFactory;
   final Future<void> Function(Duration duration) _waitForRealtimeFinalization;
@@ -126,6 +128,7 @@ class HomeController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _reprocessGeneration++;
+    _polishGeneration++;
     consent?.removeListener(_onConsentChanged);
     final session = _activeRecordingSession;
     _activeRecordingSession = null;
@@ -173,6 +176,11 @@ class HomeController extends ChangeNotifier {
   }
 
   void cancelActiveOperations() {
+    _polishGeneration++;
+    if (_activePolishGeneration != null) {
+      _activePolishGeneration = null;
+      content.setTranscribing(false);
+    }
     final activeReprocess = _activeReprocessGeneration;
     if (activeReprocess != null && _isCurrentReprocess(activeReprocess)) {
       _reprocessGeneration++;
@@ -316,6 +324,14 @@ class HomeController extends ChangeNotifier {
     String? localAiLlmUrl,
     int? reprocessGeneration,
   }) async {
+    final sourceRevision = content.documentRevision;
+    final sourceHistoryId = content.activeHistoryId;
+    bool current() =>
+        !_disposed &&
+        sourceRevision == content.documentRevision &&
+        sourceHistoryId == content.activeHistoryId &&
+        (reprocessGeneration == null ||
+            _isCurrentReprocess(reprocessGeneration));
     final activeProvider = provider ?? settings.provider;
     if (!activeProvider.supportsSummary) {
       throw AppException(
@@ -337,9 +353,7 @@ class HomeController extends ChangeNotifier {
         endpoint: localAiLlmUrl ?? settings.localAiLlmUrl,
         model: sumModel,
       );
-      if (_disposed ||
-          (reprocessGeneration != null &&
-              !_isCurrentReprocess(reprocessGeneration))) {
+      if (!current()) {
         return '';
       }
       content.appendLogLine('✅ ${check.message}');
@@ -354,10 +368,8 @@ class HomeController extends ChangeNotifier {
       reasoningEffort: activeReasoningEffort,
     );
 
-    if (_disposed ||
-        (reprocessGeneration != null &&
-            !_isCurrentReprocess(reprocessGeneration))) {
-      return summary;
+    if (!current()) {
+      return '';
     }
 
     content.setCurrentSummary(summary);
@@ -366,9 +378,7 @@ class HomeController extends ChangeNotifier {
       mode: OutputMode.summary.name,
       text: summary,
     );
-    if (!_disposed &&
-        (reprocessGeneration == null ||
-            _isCurrentReprocess(reprocessGeneration))) {
+    if (current()) {
       content.appendLogLine('✨ Summary generated (${summary.length} chars)');
     }
     return summary;
@@ -381,6 +391,9 @@ class HomeController extends ChangeNotifier {
         text: text,
         createdAt: DateTime.now(),
         transcript: text,
+        rawTranscript: content.sourceTranscriptValue.isNotEmpty
+            ? content.sourceTranscriptValue
+            : text,
         summary: '',
         language: language,
         mode: OutputMode.transcription.name,
@@ -419,7 +432,9 @@ class HomeController extends ChangeNotifier {
 
     final source = content.isSummaryMode
         ? content.currentSummaryValue.trim()
-        : content.currentTranscriptValue.trim();
+        : content.outputMode == OutputMode.polish
+            ? content.currentPolishValue.trim()
+            : content.currentTranscriptValue.trim();
     if (source.isEmpty) return;
 
     var prompt =
@@ -477,9 +492,10 @@ class HomeController extends ChangeNotifier {
 
       final ai = aiFactory.create(settings.provider, settings: settings);
 
+      final imageKey = settings.activeApiKey;
       _imageOp = CancelableOperation.fromFuture(
         ai.generateImage(
-          apiKey: settings.activeApiKey,
+          apiKey: imageKey,
           prompt: prompt,
           model: model,
         ),
@@ -521,6 +537,12 @@ class HomeController extends ChangeNotifier {
   Future<void> summarizeCurrentTranscript() async {
     final source = content.currentTranscriptValue.trim();
     if (source.isEmpty) return;
+    final sourceRevision = content.documentRevision;
+    final sourceHistoryId = content.activeHistoryId;
+    bool current() =>
+        !_disposed &&
+        sourceRevision == content.documentRevision &&
+        sourceHistoryId == content.activeHistoryId;
     if (!settings.provider.supportsSummary) {
       content.setOutputMode(OutputMode.transcription);
       showError('${settings.provider.brandName} does not support summaries.');
@@ -532,19 +554,148 @@ class HomeController extends ChangeNotifier {
       content.appendLogLine('📄 Summarizing current text...');
       final ai = aiFactory.create(settings.provider, settings: settings);
       final summary = await _summarize(ai, source);
+      if (!current() || summary.isEmpty) return;
       try {
         await content.addToClipboard(summary);
-        showSuccess('Copied to clipboard');
+        if (current()) showSuccess('Copied to clipboard');
       } catch (_) {}
     } on AppException catch (e) {
+      if (!current()) return;
       content.appendLogLine('⚠️ ${e.userMessage}');
       showError(e.userMessage);
     } catch (e) {
+      if (!current()) return;
       content.appendLogLine('⚠️ $e');
       showError('Summary failed');
     } finally {
-      content.setTranscribing(false);
+      if (current()) content.setTranscribing(false);
     }
+  }
+
+  Future<String?> _polish(
+    AiProvider ai,
+    String source, {
+    required AiProviderType provider,
+    required String apiKey,
+    required String model,
+    required String prompt,
+    required String? reasoningEffort,
+    required String localAiLlmUrl,
+    required int generation,
+    required int documentRevision,
+    required String? historyId,
+  }) async {
+    bool current() =>
+        !_disposed &&
+        generation == _polishGeneration &&
+        documentRevision == content.documentRevision &&
+        historyId == content.activeHistoryId;
+    if (!current()) return null;
+    if (provider == AiProviderType.localAi) {
+      await _localAiLlmCheck(endpoint: localAiLlmUrl, model: model);
+      if (!current()) return null;
+    }
+    content.appendLogLine('✨ Polishing with ${provider.brandName} ($model)...');
+    final result = await ai.summarize(
+      apiKey: apiKey,
+      text: source,
+      model: model,
+      targetLanguageCode: 'auto',
+      summaryPrompt: prompt,
+      polish: true,
+      reasoningEffort: reasoningEffort,
+    );
+    if (!current()) return null;
+    final polished = result.trim();
+    if (polished.isEmpty) {
+      throw const AppException('Polishing returned no text.');
+    }
+    content.setCurrentPolish(polished);
+    await content.updateActiveHistoryAndPersist(
+      polish: polished,
+      mode: OutputMode.polish.name,
+      text: polished,
+    );
+    if (!current()) return null;
+    return polished;
+  }
+
+  Future<void> polishCurrentTranscript() async {
+    final source = content.currentTranscriptValue.trim();
+    if (source.isEmpty || content.isTranscribing) return;
+    if (!settings.provider.supportsSummary) {
+      showError('${settings.provider.brandName} does not support polishing.');
+      return;
+    }
+    if (!settings.hasActiveApiKey) {
+      showError(settings.missingProviderConfigMessage);
+      return;
+    }
+    final generation = ++_polishGeneration;
+    _activePolishGeneration = generation;
+    final revision = content.documentRevision;
+    final historyId = content.activeHistoryId;
+    final provider = settings.provider;
+    final providerKey = settings.activeApiKey;
+    final ai = aiFactory.create(provider, settings: settings);
+    content.setTranscribing(true);
+    try {
+      final polished = await _polish(ai, source,
+          provider: provider,
+          apiKey: providerKey,
+          model: settings.summaryModel,
+          prompt: settings.dictationPrompt,
+          reasoningEffort: settings.reasoningEffort,
+          localAiLlmUrl: settings.localAiLlmUrl,
+          generation: generation,
+          documentRevision: revision,
+          historyId: historyId);
+      if (polished != null) {
+        try {
+          await content.addToClipboard(polished);
+          if (generation == _polishGeneration) {
+            showSuccess('Copied to clipboard');
+          }
+        } catch (_) {}
+      }
+    } on AppException catch (e) {
+      if (generation == _polishGeneration && !_disposed) {
+        showError(e.userMessage);
+      }
+    } catch (e) {
+      if (generation == _polishGeneration && !_disposed) {
+        showError('Polishing failed');
+      }
+    } finally {
+      if (generation == _polishGeneration && !_disposed) {
+        content.setTranscribing(false);
+      }
+      if (_activePolishGeneration == generation) {
+        _activePolishGeneration = null;
+      }
+    }
+  }
+
+  Future<void> _polishRecordingResult(
+      AiProvider ai, String source, RecordingSessionMetadata metadata) async {
+    final generation = ++_polishGeneration;
+    final polished = await _polish(ai, source,
+        provider: metadata.provider,
+        apiKey: metadata.apiKey,
+        model: metadata.summaryModel,
+        prompt: metadata.dictationPrompt,
+        reasoningEffort: metadata.reasoningEffort,
+        localAiLlmUrl: metadata.localAiLlmUrl ?? settings.localAiLlmUrl,
+        generation: generation,
+        documentRevision: content.documentRevision,
+        historyId: content.activeHistoryId);
+    if (polished == null) return;
+    try {
+      await content.addToClipboard(polished);
+      if (!_disposed && generation == _polishGeneration) {
+        showSuccess('Copied to clipboard');
+      }
+    } catch (_) {}
   }
 
   Future<bool> processSharedAudio({
@@ -783,6 +934,11 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  bool get outputModeLocked =>
+      _startInProgressSession != null ||
+      content.isRecording ||
+      content.isTranscribing;
+
   Future<void> startRecording() async {
     if (_disposed) return;
     if (_startInProgressSession != null ||
@@ -816,16 +972,19 @@ class HomeController extends ChangeNotifier {
                     ? AiModelConfig.openAiRealtimeTranscription
                     : AiModelConfig.openAiRealtimeTranslation
                 : settings.transcriptionModel;
+    final recordingKey = settings.activeApiKey;
     final session = ActiveRecordingSession(
       RecordingSessionMetadata(
         provider: initialProvider,
         isRealtime: isRealtime,
         targetLanguageCode: targetLanguageCode,
-        apiKey: settings.activeApiKey,
+        apiKey: recordingKey,
         transcriptionModel: transcriptionModel,
         translationModel: settings.translationModel,
         summaryModel: settings.summaryModel,
         reasoningEffort: settings.reasoningEffort,
+        outputMode: content.outputMode,
+        dictationPrompt: settings.dictationPrompt,
         summaryPrompt: settings.summaryPrompt,
         localAiLlmUrl: settings.localAiLlmUrl,
         localAiWhisperUrl: settings.localAiWhisperUrl,
@@ -833,6 +992,7 @@ class HomeController extends ChangeNotifier {
     );
     _startInProgressSession = session;
     _activeRecordingSession = session;
+    notifyListeners();
     var nonRealtimeRecorderAcquired = false;
 
     Future<void> cleanupFailedStart() async {
@@ -902,7 +1062,7 @@ class HomeController extends ChangeNotifier {
         final StringBuffer currentWordBuffer = StringBuffer();
 
         await realtimeClient.connect(
-          apiKey: session.metadata.apiKey,
+          apiKey: recordingKey,
           model: modelName,
           targetLanguageCode: targetLanguageCode,
           onTranscriptDelta: (delta) {
@@ -1064,6 +1224,7 @@ class HomeController extends ChangeNotifier {
     } finally {
       if (identical(_startInProgressSession, session)) {
         _startInProgressSession = null;
+        if (!_disposed) notifyListeners();
       }
     }
   }
@@ -1237,7 +1398,11 @@ class HomeController extends ChangeNotifier {
           localAiLlmUrl: metadata.localAiLlmUrl,
           localAiWhisperUrl: metadata.localAiWhisperUrl,
         );
-        if (content.isSummaryMode && metadata.provider.supportsSummary) {
+        if (metadata.outputMode == OutputMode.polish &&
+            metadata.provider.supportsSummary) {
+          await _polishRecordingResult(ai, cleanedText, metadata);
+        } else if (metadata.outputMode == OutputMode.summary &&
+            metadata.provider.supportsSummary) {
           final summary = await _summarize(
             ai,
             cleanedText,
@@ -1312,7 +1477,10 @@ class HomeController extends ChangeNotifier {
 
         await _saveToHistory(translated, metadata.targetLanguageCode);
 
-        if (content.isSummaryMode) {
+        if (metadata.outputMode == OutputMode.polish &&
+            metadata.provider.supportsSummary) {
+          await _polishRecordingResult(ai, translated, metadata);
+        } else if (metadata.outputMode == OutputMode.summary) {
           final summary = await _summarize(
             ai,
             translated,
@@ -1366,6 +1534,8 @@ class HomeController extends ChangeNotifier {
     }
 
     final generation = ++_reprocessGeneration;
+    final polishGeneration = ++_polishGeneration;
+    final polishProviderKey = settings.activeApiKey;
     _reprocessDocumentRevision = content.documentRevision;
     _activeReprocessGeneration = generation;
     content.clearLog();
@@ -1416,10 +1586,31 @@ class HomeController extends ChangeNotifier {
         transcript: translated,
         text: translated,
         language: settings.targetLanguageCode,
+        clearPolish: true,
+        mode: OutputMode.transcription.name,
       );
       if (!_isCurrentReprocess(generation)) return;
 
-      if (content.isSummaryMode && content.currentSummaryValue.isNotEmpty) {
+      if (content.outputMode == OutputMode.polish) {
+        final polished = await _polish(ai, translated,
+            provider: settings.provider,
+            apiKey: polishProviderKey,
+            model: settings.summaryModel,
+            prompt: settings.dictationPrompt,
+            reasoningEffort: settings.reasoningEffort,
+            localAiLlmUrl: settings.localAiLlmUrl,
+            generation: polishGeneration,
+            documentRevision: content.documentRevision,
+            historyId: content.activeHistoryId);
+        if (!_isCurrentReprocess(generation) || polished == null) return;
+        try {
+          await content.addToClipboard(polished);
+          if (_isCurrentReprocess(generation)) {
+            showSuccess('Copied to clipboard');
+          }
+        } catch (_) {}
+      } else if (content.isSummaryMode &&
+          content.currentSummaryValue.isNotEmpty) {
         final summary = await _summarize(
           ai,
           translated,
@@ -1428,12 +1619,16 @@ class HomeController extends ChangeNotifier {
         if (!_isCurrentReprocess(generation)) return;
         try {
           await content.addToClipboard(summary);
-          if (_isCurrentReprocess(generation)) showSuccess('Copied to clipboard');
+          if (_isCurrentReprocess(generation)) {
+            showSuccess('Copied to clipboard');
+          }
         } catch (_) {}
       } else {
         try {
           await content.addToClipboard(translated);
-          if (_isCurrentReprocess(generation)) showSuccess('Copied to clipboard');
+          if (_isCurrentReprocess(generation)) {
+            showSuccess('Copied to clipboard');
+          }
         } catch (_) {}
       }
 
@@ -1505,11 +1700,12 @@ class HomeController extends ChangeNotifier {
           ? 'en'
           : settings.targetLanguageCode;
       try {
+        final speechKey = settings.activeApiKey;
         await playback.playSummary(
           tts: tts,
           text: playbackText,
           provider: settings.provider,
-          activeApiKey: settings.activeApiKey,
+          activeApiKey: speechKey,
           openAiVoice: "alloy",
           geminiVoice: "Zephyr",
           xaiVoice: "eve",

@@ -19,7 +19,7 @@ class GeminiRealtimeClient implements RealtimeTranscriptionClient {
   })  : _connector = connector ?? WebSocket.connect,
         _connectionTimeout = connectionTimeout;
 
-  /// Live API setup for `gemini-3.5-transcribe-live`.
+  /// Live API setup for `gemini-transcribe-live-1`.
   /// Official live `mode` is `VERBATIM` / `SMART`, not file-STT `verbatim`.
   static Map<String, dynamic> buildSetupMessage({
     required String model,

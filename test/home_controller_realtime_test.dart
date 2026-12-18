@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:echoscribe/config/prompts.dart';
 import 'package:echoscribe/controllers/home_controller.dart';
 import 'package:echoscribe/models/enums.dart';
+import 'package:echoscribe/models/transcription_item.dart';
 import 'package:echoscribe/services/ai/ai_provider.dart';
 import 'package:echoscribe/services/ai/ai_provider_factory.dart';
 import 'package:echoscribe/services/ai/realtime_transcription_client.dart';
@@ -42,6 +43,220 @@ void main() {
         (_) async => null,
       );
     }
+  });
+
+  test('polish keeps raw transcript and caches a separate result', () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setCurrentTranscript('Raw dictated text', isSource: true)
+      ..setOutputMode(OutputMode.polish);
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setDictationPrompt('Make this clear and kind.');
+    final provider = TrackingAiProvider();
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+      settings.dispose();
+    });
+
+    await controller.polishCurrentTranscript();
+
+    expect(content.sourceTranscriptValue, 'Raw dictated text');
+    expect(content.currentTranscriptValue, 'Raw dictated text');
+    expect(content.currentPolishValue, 'summary');
+    expect(content.currentPlaybackText, 'summary');
+    expect(provider.lastSummaryPrompt, settings.dictationPrompt);
+    expect(provider.lastPolish, isTrue);
+    expect(content.clipboardWrites, 1);
+  });
+
+  test('a replaced document discards an in-flight polish result', () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setCurrentTranscript('Old text', isSource: true);
+    final provider = PausingPolishAiProvider();
+    final controller = buildController(
+      settings: SettingsState()..setOpenAiKey('session-key'),
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+    });
+
+    final pending = controller.polishCurrentTranscript();
+    await provider.summaryEntered.future;
+    content.clearTranscription();
+    content.setCurrentTranscript('New text', isSource: true);
+    provider.completeSummary();
+    await pending;
+
+    expect(content.currentPolishValue, isEmpty);
+    expect(content.currentTranscriptValue, 'New text');
+    expect(content.clipboardWrites, 0);
+  });
+
+  test('cancelling Polish releases progress and ignores the late reply',
+      () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setCurrentTranscript('Original', isSource: true);
+    final provider = PausingPolishAiProvider();
+    final controller = buildController(
+      settings: SettingsState()..setOpenAiKey('session-key'),
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+    });
+
+    final pending = controller.polishCurrentTranscript();
+    await provider.summaryEntered.future;
+    controller.cancelActiveOperations();
+    expect(content.isTranscribing, isFalse);
+    provider.completeSummary();
+    await pending;
+    expect(content.currentPolishValue, isEmpty);
+    expect(content.clipboardWrites, 0);
+  });
+
+  test('retranslation regenerates Polish and replaces stored cache', () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setCurrentTranscript('Old text', isSource: true)
+      ..setCurrentPolish('Old polish')
+      ..setOutputMode(OutputMode.polish);
+    await content.addHistoryAndPersist(
+      TranscriptionItem(
+        id: 'one',
+        text: 'Old polish',
+        createdAt: DateTime(2026),
+        transcript: 'Old text',
+        rawTranscript: 'Old text',
+        polish: 'Old polish',
+        mode: OutputMode.polish.name,
+      ),
+      setActive: true,
+    );
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setTargetLanguageCode('de');
+    final provider = TrackingAiProvider();
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+      settings.dispose();
+    });
+
+    await controller.reprocessOriginalTranscript();
+
+    expect(content.currentPolishValue, 'summary');
+    expect(content.history.single.polish, 'summary');
+    expect(content.history.single.mode, OutputMode.polish.name);
+    expect(content.history.single.text, 'summary');
+    expect(content.clipboardWrites, 1);
+  });
+
+  test('late Summary cannot overwrite another history item', () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setCurrentTranscript('First text', isSource: true);
+    await content.addHistoryAndPersist(
+      TranscriptionItem(
+          id: 'first',
+          text: 'First text',
+          createdAt: DateTime(2026),
+          transcript: 'First text'),
+      setActive: true,
+    );
+    final provider = PausingSummaryAiProvider();
+    final controller = buildController(
+      settings: SettingsState()..setOpenAiKey('session-key'),
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+    });
+
+    final pending = controller.summarizeCurrentTranscript();
+    await provider.summaryEntered.future;
+    await content.addHistoryAndPersist(
+      TranscriptionItem(
+          id: 'second',
+          text: 'Second text',
+          createdAt: DateTime(2026),
+          transcript: 'Second text'),
+      setActive: true,
+    );
+    content.setCurrentTranscript('Second text', isSource: true);
+    provider.completeSummary();
+    await pending;
+
+    expect(content.currentSummaryValue, isEmpty);
+    expect(content.history.first.summary, isNull);
+    expect(content.history.last.summary, isNull);
+    expect(content.clipboardWrites, 0);
+  });
+
+  test('translation clears stored Polish when transcript mode is selected',
+      () async {
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setCurrentTranscript('Old text', isSource: true)
+      ..setOutputMode(OutputMode.transcription);
+    await content.addHistoryAndPersist(
+      TranscriptionItem(
+        id: 'old',
+        text: 'Old polish',
+        createdAt: DateTime(2026),
+        transcript: 'Old text',
+        rawTranscript: 'Old text',
+        polish: 'Old polish',
+        mode: OutputMode.polish.name,
+      ),
+      setActive: true,
+    );
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setTargetLanguageCode('de');
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: FakeRealtimeClient(),
+      aiFactory: FixedAiProviderFactory(TrackingAiProvider()),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+      settings.dispose();
+    });
+
+    await controller.reprocessOriginalTranscript();
+
+    expect(content.history.single.polish, isNull);
+    expect(content.history.single.mode, OutputMode.transcription.name);
+    expect(content.history.single.text, 'Old text');
   });
 
   test('reprocessing stops when its page is disposed during translation',
@@ -455,6 +670,37 @@ void main() {
     expect(client.connectCalls, 0);
     expect(recorder.startAudioStreamCalls, 0);
     expect(content.isRecording, isFalse);
+  });
+
+  test('mode lock is observable while realtime connection is pending',
+      () async {
+    final client = FakeRealtimeClient(pauseConnect: true);
+    final content = ContentState();
+    final settings = SettingsState()
+      ..setProvider(AiProviderType.openai)
+      ..setOpenAiKey('session-key')
+      ..setOpenAiRealtime(true);
+    final controller = buildController(
+        settings: settings,
+        content: content,
+        recorder: FakeRecorder(),
+        realtimeClient: client);
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+      settings.dispose();
+    });
+    final locks = <bool>[];
+    controller.addListener(() => locks.add(controller.outputModeLocked));
+    expect(controller.outputModeLocked, isFalse);
+    final start = controller.startRecording();
+    await client.connectEntered.future;
+    expect(content.isRecording, isFalse);
+    expect(locks, contains(true));
+    expect(controller.outputModeLocked, isTrue);
+    client.completeConnect();
+    await start;
+    expect(controller.outputModeLocked, isTrue);
   });
 
   test('dispose during realtime connect prevents microphone startup', () async {
@@ -898,6 +1144,44 @@ void main() {
     expect(recorder.startAudioStreamCalls, 2);
     expect(content.isRecording, isTrue);
     await controller.stopAndTranscribe();
+  });
+
+  test('selected Polish mode processes a recording with its starting prompt',
+      () async {
+    final settings = SettingsState()
+      ..setOpenAiKey('session-key')
+      ..setOpenAiRealtime(true)
+      ..setDictationPrompt('Original polish rule');
+    final content = ClipboardCountingContentState(historyWriter: (_) async {})
+      ..setOutputMode(OutputMode.polish);
+    final provider = TrackingAiProvider();
+    final client = FakeRealtimeClient();
+    final controller = buildController(
+      settings: settings,
+      content: content,
+      recorder: FakeRecorder(),
+      realtimeClient: client,
+      aiFactory: FixedAiProviderFactory(provider),
+    );
+    addTearDown(() {
+      controller.dispose();
+      content.dispose();
+      settings.dispose();
+    });
+
+    await controller.startRecording();
+    client.completeTranscript('Spoken sentence');
+    settings.setDictationPrompt('Changed during recording');
+    await controller.stopAndTranscribe();
+
+    expect(content.sourceTranscriptValue, 'Spoken sentence');
+    expect(content.currentTranscriptValue, 'Spoken sentence');
+    expect(content.currentPolishValue, 'summary');
+    expect(content.history.single.rawTranscript, 'Spoken sentence');
+    expect(content.history.single.polish, 'summary');
+    expect(content.history.single.mode, OutputMode.polish.name);
+    expect(provider.lastSummaryPrompt, 'Original polish rule');
+    expect(provider.lastPolish, isTrue);
   });
 
   test('simultaneous realtime stops share one finalization', () async {
@@ -1470,6 +1754,8 @@ class TrackingAiProvider implements AiProvider {
   TrackingAiProvider();
 
   String? lastTranscribeModel;
+  String? lastSummaryPrompt;
+  bool? lastPolish;
 
   @override
   Future<String> transcribe({
@@ -1500,9 +1786,13 @@ class TrackingAiProvider implements AiProvider {
     required String model,
     required String targetLanguageCode,
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
-  }) async =>
-      'summary';
+  }) async {
+    lastSummaryPrompt = summaryPrompt;
+    lastPolish = polish;
+    return 'summary';
+  }
 
   @override
   Future<Uint8List> generateImage({
@@ -1511,6 +1801,28 @@ class TrackingAiProvider implements AiProvider {
     required String model,
   }) =>
       throw UnimplementedError();
+}
+
+class PausingPolishAiProvider extends TrackingAiProvider {
+  final summaryEntered = Completer<void>();
+  final _allowSummary = Completer<void>();
+
+  void completeSummary() => _allowSummary.complete();
+
+  @override
+  Future<String> summarize({
+    required String apiKey,
+    required String text,
+    required String model,
+    required String targetLanguageCode,
+    String? summaryPrompt,
+    bool polish = false,
+    String? reasoningEffort,
+  }) async {
+    summaryEntered.complete();
+    await _allowSummary.future;
+    return 'stale result';
+  }
 }
 
 class PausingTranslationAiProvider extends TrackingAiProvider {
@@ -1619,6 +1931,7 @@ class PausingSummaryAiProvider implements AiProvider {
     required String model,
     required String targetLanguageCode,
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
   }) async {
     if (!summaryEntered.isCompleted) summaryEntered.complete();

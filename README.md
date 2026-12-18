@@ -27,7 +27,7 @@ Requests go directly from your device to your selected AI provider using your ow
 ### 🎙️ Audio & Transcription
 - **On-Device Recording:** Capture high-quality audio with live amplitude feedback.
 - **OpenAI, Gemini, xAI, ElevenLabs & Local AI Support:** Choose OpenAI, Google Gemini, xAI Grok, ElevenLabs Scribe v2, or a local Whisper-compatible endpoint for voice transcription.
-- **Realtime STT:** Stream live transcription through OpenAI GPT Live Transcribe or ElevenLabs Scribe v2 Realtime in the Android app. ElevenLabs uses its own securely stored API key.
+- **Realtime STT:** Stream live transcription through OpenAI GPT Live Transcribe, Gemini Transcribe Live 1, or ElevenLabs Scribe v2 Realtime in the Android app. ElevenLabs uses its own securely stored API key.
 - **Voice Message Summary:** Share voice messages from WhatsApp or other apps directly to EchoScribe.
 - **Note:** Claude 🦀 is text-only for app-side speech input.
 
@@ -35,14 +35,13 @@ Requests go directly from your device to your selected AI provider using your ow
 - **Linux / GNOME:** GNOME Shell integration for start/stop toggle dictation and clipboard paste.
 - **Same BYOK/local model:** Desktop requests go directly from your computer to the selected AI provider or your own Local AI endpoints.
 
-### ⌨️ System Keyboard (IME) on Android
-- **Enable EchoScribe Keyboard:** Turn on the EchoScribe input method in Android system input settings, then select it as your keyboard.
-- **QWERTY or QWERTZ + AI Toolbar + Voice:** Switch QWERTY English and QWERTZ Deutsch, use the AI toolbar, and dictate with Google Voice or EchoScribe BYOK STT (OpenAI, Gemini, xAI, or Local AI).
-- **Safety Guards:** AI actions and the microphone are hidden in password, PIN, and payment fields.
+### ✨ Polish
+Choose **Polish** on the home screen before recording or tap it after transcription. EchoScribe uses the same editable dictation prompt as Floating Dictation. By default it removes hesitations and organizes your words into readable text while preserving the original meaning. Switch back to **Transcription** to check the original or choose **Summary** for a shorter version. EchoScribe remembers your last selection.
+
+Polish requires a text-capable provider. It works without overlay or accessibility permissions. Copy or share the finished text using the usual controls.
 
 ### ✍️ Floating Dictation on Android
-- **Optional hover button:** In **Settings → Keyboard**, enable Floating Dictation and grant overlay plus accessibility permission to show a movable dictation button in editable text fields.
-- **Use both:** The system keyboard and the floating button can be enabled together. Each is optional.
+- **Optional hover button:** In **Settings → Polish & Floating Dictation**, enable Floating Dictation and grant overlay plus accessibility permission to show a movable dictation button in editable text fields.
 - **Explicit Insert:** EchoScribe records only after you tap the floating button, shows a preview, and inserts text only after you tap Insert.
 - **Safety Guards:** The floating button hides in password, PIN, credit-card, phone-pad, banking, and payment fields.
 
@@ -50,9 +49,10 @@ Requests go directly from your device to your selected AI provider using your ow
 ### 🚀 Pro Mode & Models
 Access the world's most powerful AI models with a single toggle:
 - **Standard (Fast):** GPT-6 Luna, Gemini 3.8 Flash, Claude Haiku 5.5, Grok 4.3, or local `qwen2.5:7b`.
-- **Pro Mode (Premium):** GPT-6 Astra, Gemini 3.1 Pro Preview, Claude Opus 5.5, Grok 4.6.
-  - Android Internal candidates use **Gemini 4 Argon** (`gemini-4-argon`) for Gemini Pro summaries, translations, and native text formatting. Gemini Fast and dedicated speech, image, TTS, and Live models are unchanged. Argon uses low thinking with a bounded output; incomplete answers are rejected. Production and other-platform rollout remain pending.
-- **Speech Models:** OpenAI Pro file transcription uses GPT Transcribe; OpenAI Realtime uses GPT Live Transcribe; xAI batch transcription uses Grok Voice Transcribe 2.0; ElevenLabs file transcription and Keyboard STT use Scribe v2; optional Realtime uses Scribe v2 Realtime.
+- **Pro Mode (Premium):** Android Internal uses GPT-6.3 Astra and Gemini 4 Carbon for Pro summaries and translations; Claude Opus 5.5 and Grok 4.7 remain available.
+  - Android Internal uses **Gemini 4 Carbon** (`gemini-4-carbon`) for native text formatting. Carbon uses low thinking with bounded output; incomplete answers are rejected. Gemini Fast stays on 3.8 Flash.
+  - Android Internal Gemini file transcription uses `gemini-transcribe-1` with native speaker labels when available; optional live transcription uses `gemini-transcribe-live-1`.
+- **Speech Models:** OpenAI Pro file transcription uses GPT Transcribe; OpenAI Realtime uses GPT Live Transcribe; xAI batch transcription uses Grok Voice Transcribe 2.0; ElevenLabs file transcription use Scribe v2; optional Realtime uses Scribe v2 Realtime.
 
 ### 🌍 Intelligent Re-Translation
 Need a result in another language? Change the target language via the globe icon, and EchoScribe will automatically re-process the source content to provide a high-quality summary in the new language.
@@ -88,9 +88,8 @@ After installing:
 
 1. Open EchoScribe.
 2. Add at least one provider API key in settings.
-3. Optional: open **Settings → Keyboard**, tap **Enable keyboard**, enable the EchoScribe keyboard in Android input settings, and switch to it when typing. Optionally enable Floating Dictation in the same tab to use the hover button.
-
-The EchoScribe system keyboard provides QWERTZ typing, an AI toolbar, and voice input (Google Voice or EchoScribe BYOK STT). AI and microphone controls stay hidden in password, PIN, and payment fields. Floating Dictation shows a dictation button in editable fields, records after an explicit tap, and inserts text only after confirmation.
+3. Select **Transcription**, **Polish**, or **Summary** and tap the microphone.
+4. Optionally enable **Floating Dictation** in settings to dictate directly into other apps on Android. Recording begins when you tap the floating button. Review the text and tap **Insert** to confirm.
 
 ### Linux / GNOME
 

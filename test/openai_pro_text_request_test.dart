@@ -54,7 +54,7 @@ void main() {
 
     expect(requests, hasLength(2));
     for (final request in requests) {
-      expect(request['model'], 'gpt-6.2-astra');
+      expect(request['model'], 'gpt-6.3-astra');
       expect(request['reasoning_effort'], 'medium');
     }
   });

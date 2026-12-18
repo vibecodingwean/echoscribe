@@ -69,7 +69,7 @@ void main() {
   });
 
   test('existing users see the current release once, never over a share', () {
-    expect(WhatsNewCopy.androidReleaseVersionCode, 138);
+    expect(WhatsNewCopy.androidReleaseVersionCode, 141);
     for (final (previousVersion, shared, expected) in [
       (115, false, LaunchOverlayKind.whatsNew),
       (117, false, LaunchOverlayKind.whatsNew),
@@ -84,7 +84,13 @@ void main() {
       (135, false, LaunchOverlayKind.whatsNew),
       (137, false, LaunchOverlayKind.whatsNew),
       (137, true, LaunchOverlayKind.none),
-      (138, false, LaunchOverlayKind.none),
+      (138, false, LaunchOverlayKind.whatsNew),
+      (138, true, LaunchOverlayKind.none),
+      (139, false, LaunchOverlayKind.whatsNew),
+      (139, true, LaunchOverlayKind.none),
+      (140, false, LaunchOverlayKind.whatsNew),
+      (140, true, LaunchOverlayKind.none),
+      (141, false, LaunchOverlayKind.none),
     ]) {
       expect(
         decideLaunchOverlay(

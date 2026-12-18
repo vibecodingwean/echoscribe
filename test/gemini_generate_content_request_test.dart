@@ -154,7 +154,7 @@ void main() {
       },
     ]) {
       test(
-          'Argon $capability rejects incomplete or non-visible response $response',
+          'Carbon $capability rejects incomplete or non-visible response $response',
           () async {
         final client = MockClient((_) async => http.Response(
             jsonEncode({
@@ -165,13 +165,13 @@ void main() {
             () => capability == 'summary'
                 ? SummaryService().summarizeGemini(
                     apiKey: '***',
-                    model: 'gemini-4-argon',
+                    model: 'gemini-4-carbon',
                     text: 'Source',
                     targetLanguageCode: 'de',
                     summaryPrompt: 'Summarize.')
                 : TranslationService().translateGemini(
                     apiKey: '***',
-                    model: 'gemini-4-argon',
+                    model: 'gemini-4-carbon',
                     text: 'Source',
                     targetLanguageCode: 'en'),
             () => client);

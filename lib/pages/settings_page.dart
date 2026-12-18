@@ -1,7 +1,6 @@
 import 'package:echoscribe/widgets/ios_app_store_button.dart';
 import 'package:echoscribe/config/prompts.dart';
 import 'package:echoscribe/services/secure_storage_service.dart';
-import 'package:echoscribe/services/keyboard_ime_service.dart';
 import 'package:echoscribe/services/floating_dictation_service.dart';
 import 'package:echoscribe/state/settings_state.dart';
 import 'package:echoscribe/models/enums.dart';
@@ -67,10 +66,7 @@ class _SettingsPageState extends State<SettingsPage>
   late final TextEditingController _localAiLlmModelCtrl;
   late final TextEditingController _localAiWhisperUrlCtrl;
   late final TextEditingController _localAiWhisperModelCtrl;
-  late final TextEditingController _toneNameCtrl;
-  late final TextEditingController _tonePromptCtrl;
   final ScrollController _appScrollController = ScrollController();
-  final ScrollController _keyboardScrollController = ScrollController();
   final ScrollController _floatingScrollController = ScrollController();
   final _xaiFormKey = GlobalKey<FormState>();
   final _storage = SecureStorageService();
@@ -90,19 +86,16 @@ class _SettingsPageState extends State<SettingsPage>
   late bool _geminiPro;
   late bool _anthropicPro;
   late bool _xaiPro;
-  KeyboardImeStatus _keyboardStatus = KeyboardImeStatus.unavailable();
   FloatingDictationStatus _floatingStatus =
       FloatingDictationStatus.unavailable();
   Timer? _debounce;
-  Timer? _keyboardPersistDebounce;
-  Timer? _imeStatusPoll;
   bool _snackShownOnExit = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tabController = TabController(length: _isIOS ? 1 : 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
     _openAiCtrl = TextEditingController(text: widget.settings.openAiKey);
     _geminiCtrl = TextEditingController(text: widget.settings.geminiKey);
     _anthropicCtrl = TextEditingController(text: widget.settings.anthropicKey);
@@ -125,8 +118,6 @@ class _SettingsPageState extends State<SettingsPage>
     _localAiWhisperModelCtrl = TextEditingController(
       text: widget.settings.localAiWhisperModel,
     );
-    _toneNameCtrl = TextEditingController();
-    _tonePromptCtrl = TextEditingController();
     _debugMode = widget.settings.debugMode;
     _openAiPro = widget.settings.openAiPro;
     _openAiRealtime = widget.settings.openAiRealtime;
@@ -136,16 +127,11 @@ class _SettingsPageState extends State<SettingsPage>
     _anthropicPro = widget.settings.anthropicPro;
     _xaiPro = widget.settings.xaiPro;
     _tabController.addListener(() {
-      if (!_isIOS && _tabController.index == 1) {
-        _refreshImeStatusBurst();
-      } else if (!_isIOS && _tabController.index == 2) {
-        _refreshFloatingStatusOnly();
+      if (_tabController.index == 1 && !_isIOS) {
+        unawaited(_refreshFloatingStatusOnly());
       }
     });
-    if (!_isIOS) {
-      unawaited(_refreshKeyboardStatusOnly());
-      unawaited(_refreshFloatingStatusOnly());
-    }
+    if (!_isIOS) unawaited(_refreshFloatingStatusOnly());
   }
 
   @override
@@ -153,7 +139,6 @@ class _SettingsPageState extends State<SettingsPage>
     WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     _appScrollController.dispose();
-    _keyboardScrollController.dispose();
     _floatingScrollController.dispose();
     _openAiCtrl.dispose();
     _geminiCtrl.dispose();
@@ -165,20 +150,14 @@ class _SettingsPageState extends State<SettingsPage>
     _localAiLlmModelCtrl.dispose();
     _localAiWhisperUrlCtrl.dispose();
     _localAiWhisperModelCtrl.dispose();
-    _toneNameCtrl.dispose();
-    _tonePromptCtrl.dispose();
     _debounce?.cancel();
-    _keyboardPersistDebounce?.cancel();
-    _imeStatusPoll?.cancel();
-    unawaited(_persistKeyboardSettings());
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_isIOS && state == AppLifecycleState.resumed) {
-      _refreshImeStatusBurst();
-      _refreshFloatingStatusOnly();
+      unawaited(_refreshFloatingStatusOnly());
     }
   }
 
@@ -197,15 +176,9 @@ class _SettingsPageState extends State<SettingsPage>
     widget.settings.setDictationPrompt(defaultPrompt);
   }
 
-  Future<void> _syncAndRefreshKeyboardStatus() async {
-    await _syncNativeInput();
-  }
-
   Future<void> _syncNativeInput() async {
-    await KeyboardImeService.syncSettings(widget.settings);
     await FloatingDictationService.syncSettings(widget.settings);
-    await _refreshKeyboardStatusOnly();
-    await _refreshFloatingStatusOnly();
+    if (!_isIOS) await _refreshFloatingStatusOnly();
   }
 
   Future<void> _syncAndRefreshFloatingStatus() async {
@@ -259,59 +232,8 @@ class _SettingsPageState extends State<SettingsPage>
     await _syncAndRefreshFloatingStatus();
   }
 
-  Future<void> _refreshKeyboardStatusOnly() async {
-    final status = await KeyboardImeService.getStatus();
-    if (!mounted) return;
-    final layout = status.keyboardLayout;
-    if (layout == 'qwerty' || layout == 'qwertz') {
-      if (widget.settings.keyboardLayout != layout) {
-        widget.settings.setKeyboardLayout(layout);
-      }
-    }
-    setState(() => _keyboardStatus = status);
-  }
-
-  void _refreshImeStatusBurst() {
-    _refreshKeyboardStatusOnly();
-    _imeStatusPoll?.cancel();
-    var ticks = 0;
-    _imeStatusPoll = Timer.periodic(const Duration(milliseconds: 700), (timer) {
-      _refreshKeyboardStatusOnly();
-      ticks += 1;
-      if (ticks >= 5) {
-        timer.cancel();
-      }
-    });
-  }
-
-  void _schedulePersistKeyboardSettings() {
-    _keyboardPersistDebounce?.cancel();
-    _keyboardPersistDebounce = Timer(const Duration(milliseconds: 250), () {
-      unawaited(_persistKeyboardSettings());
-    });
-  }
-
-  Future<void> _persistKeyboardSettings() async {
-    await Future.wait([
-      _storage.saveVoiceMode(widget.settings.voiceMode),
-      _storage.saveKeyboardLayout(widget.settings.keyboardLayout),
-      _storage.saveAutocorrectEnabled(widget.settings.autocorrectEnabled),
-      _storage.saveAutoCapitalizeEnabled(widget.settings.autoCapitalizeEnabled),
-      _storage.saveHapticFeedbackEnabled(widget.settings.hapticFeedbackEnabled),
-      _storage.saveSoundFeedbackEnabled(widget.settings.soundFeedbackEnabled),
-      _storage
-          .saveOpticalFeedbackEnabled(widget.settings.opticalFeedbackEnabled),
-      _storage.saveCustomTones(widget.settings.customTones),
-      _storage.saveCustomGrammar(widget.settings.customGrammar),
-      _storage.saveCustomAssistants(widget.settings.customAssistants),
-    ]);
-    await KeyboardImeService.syncSettings(widget.settings);
-  }
-
   Future<void> _flushSettingsOnExit() async {
     _debounce?.cancel();
-    _keyboardPersistDebounce?.cancel();
-    await _persistKeyboardSettings();
     await _autoSaveKeysIfValid();
   }
 
@@ -409,7 +331,6 @@ class _SettingsPageState extends State<SettingsPage>
     await _storage.saveLocalAiLlmModel(localLlmModel);
     await _storage.saveLocalAiWhisperUrl(localWhisperUrl);
     await _storage.saveLocalAiWhisperModel(localWhisperModel);
-    await KeyboardImeService.syncSettings(widget.settings);
     await FloatingDictationService.syncSettings(widget.settings);
   }
 
@@ -498,47 +419,8 @@ class _SettingsPageState extends State<SettingsPage>
       await _storage.saveLocalAiLlmModel(localLlmModel);
       await _storage.saveLocalAiWhisperUrl(localWhisperUrl);
       await _storage.saveLocalAiWhisperModel(localWhisperModel);
-      await _syncAndRefreshKeyboardStatus();
+      await _syncNativeInput();
     });
-  }
-
-  Future<void> _setVoiceMode(String mode) async {
-    widget.settings.setVoiceMode(mode);
-    if (mounted) setState(() {});
-    unawaited(KeyboardImeService.setVoiceMode(widget.settings.voiceMode));
-    _schedulePersistKeyboardSettings();
-  }
-
-  Future<void> _setKeyboardLayout(String layout) async {
-    widget.settings.setKeyboardLayout(layout);
-    if (mounted) setState(() {});
-    unawaited(
-      KeyboardImeService.setKeyboardLayout(widget.settings.keyboardLayout),
-    );
-    _schedulePersistKeyboardSettings();
-  }
-
-  Future<void> _addCustomTone() async {
-    final name = _toneNameCtrl.text.trim();
-    final prompt = _tonePromptCtrl.text.trim();
-    if (name.isEmpty || prompt.isEmpty) return;
-    final next = List<Map<String, String>>.from(
-      widget.settings.customTones.map(Map<String, String>.from),
-    )..add({'name': name, 'prompt': prompt});
-    widget.settings.setCustomTones(next);
-    _toneNameCtrl.clear();
-    _tonePromptCtrl.clear();
-    _schedulePersistKeyboardSettings();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _removeCustomTone(int index) async {
-    final next = List<Map<String, String>>.from(
-      widget.settings.customTones.map(Map<String, String>.from),
-    )..removeAt(index);
-    widget.settings.setCustomTones(next);
-    _schedulePersistKeyboardSettings();
-    if (mounted) setState(() {});
   }
 
   Widget _buildAppTab(BuildContext context) {
@@ -567,7 +449,7 @@ class _SettingsPageState extends State<SettingsPage>
                   widget.settings.setAppFetchUrl(true);
                   await _storage.saveAppFetchUrl(true);
                 }
-                await _syncAndRefreshKeyboardStatus();
+                await _syncNativeInput();
                 if (mounted) {
                   setState(() {});
                 }
@@ -588,7 +470,7 @@ class _SettingsPageState extends State<SettingsPage>
                   setState(() => _openAiPro = val);
                   widget.settings.setOpenAiPro(val);
                   await _storage.saveOpenAiPro(val);
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 onRealtimeChanged: (val) async {
                   setState(() => _openAiRealtime = val);
@@ -599,7 +481,7 @@ class _SettingsPageState extends State<SettingsPage>
                   await _storage.deleteOpenAiKey();
                   widget.settings.setOpenAiKey('');
                   _openAiCtrl.clear();
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 formKey: _openAiFormKey,
               ),
@@ -618,13 +500,13 @@ class _SettingsPageState extends State<SettingsPage>
                   setState(() => _elevenLabsRealtime = val);
                   widget.settings.setElevenLabsRealtime(val);
                   await _storage.saveElevenLabsRealtime(val);
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 onDelete: () async {
                   await _storage.deleteElevenLabsKey();
                   widget.settings.setElevenLabsKey('');
                   _elevenLabsCtrl.clear();
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 formKey: _elevenLabsFormKey,
               ),
@@ -683,7 +565,7 @@ class _SettingsPageState extends State<SettingsPage>
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Text(
-                  'Realtime uses Scribe v2 Realtime for the microphone. Off uses Scribe v2 file transcription${_isIOS ? '' : ', including Keyboard STT'}. Text-to-speech uses the Voice ID above, or the default if empty. Summary, image generation, and translation are unavailable.',
+                  'Realtime uses Scribe v2 Realtime for the microphone. Off uses Scribe v2 file transcription. Text-to-speech uses the Voice ID above, or the default if empty. Summary, image generation, and translation are unavailable.',
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
@@ -702,7 +584,7 @@ class _SettingsPageState extends State<SettingsPage>
                   setState(() => _geminiPro = val);
                   widget.settings.setGeminiPro(val);
                   await _storage.saveGeminiPro(val);
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 onRealtimeChanged: (val) async {
                   setState(() => _geminiRealtime = val);
@@ -713,7 +595,7 @@ class _SettingsPageState extends State<SettingsPage>
                   await _storage.deleteGeminiKey();
                   widget.settings.setGeminiKey('');
                   _geminiCtrl.clear();
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 formKey: _geminiFormKey,
               ),
@@ -731,13 +613,13 @@ class _SettingsPageState extends State<SettingsPage>
                   setState(() => _anthropicPro = val);
                   widget.settings.setAnthropicPro(val);
                   await _storage.saveAnthropicPro(val);
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 onDelete: () async {
                   await _storage.deleteAnthropicKey();
                   widget.settings.setAnthropicKey('');
                   _anthropicCtrl.clear();
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 formKey: _anthropicFormKey,
               ),
@@ -755,13 +637,13 @@ class _SettingsPageState extends State<SettingsPage>
                   setState(() => _xaiPro = val);
                   widget.settings.setXaiPro(val);
                   await _storage.saveXaiPro(val);
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 onDelete: () async {
                   await _storage.deleteXaiKey();
                   widget.settings.setXaiKey('');
                   _xaiCtrl.clear();
-                  await _syncAndRefreshKeyboardStatus();
+                  await _syncNativeInput();
                 },
                 formKey: _xaiFormKey,
               ),
@@ -914,34 +796,6 @@ class _SettingsPageState extends State<SettingsPage>
                         'You choose separately whether EchoScribe may send audio, live audio, text, image prompts or speech text to each provider. Withdraw a provider here to stop future transfers. Content already sent cannot be recalled.',
                       ),
                     ),
-                    if (defaultTargetPlatform == TargetPlatform.android &&
-                        widget.settings.provider.supportsKeyboardDictation) ...[
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'Keyboard and floating dictation need permission in this app before they can send audio or text.',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _reviewNativeConsent(
-                          AiDataUse.fileAudio,
-                          'recorded audio files and filenames',
-                          'keyboard dictation transcription',
-                        ),
-                        child: Text(
-                            'Review ${widget.settings.provider.brandName} keyboard audio sharing'),
-                      ),
-                      if (widget.settings.provider.supportsSummary)
-                        TextButton(
-                          onPressed: () => _reviewNativeConsent(
-                            AiDataUse.text,
-                            'dictated text, selected field text and custom prompts',
-                            'keyboard dictation formatting or rewriting',
-                          ),
-                          child: Text(
-                              'Review ${widget.settings.provider.brandName} keyboard text sharing'),
-                        ),
-                    ],
                     for (final provider in AiProviderType.values)
                       FutureBuilder<List<bool>>(
                         future: Future.wait([
@@ -1010,78 +864,6 @@ class _SettingsPageState extends State<SettingsPage>
                 ),
               ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNamedPromptEditor({
-    required String title,
-    required String nameLabel,
-    required String valueLabel,
-    required TextEditingController nameController,
-    required TextEditingController valueController,
-    required List<Map<String, String>> items,
-    required String valueKey,
-    required Future<void> Function() onAdd,
-    required Future<void> Function(int index) onRemove,
-  }) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      margin: const EdgeInsets.only(top: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            ...List.generate(items.length, (index) {
-              final item = items[index];
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                title: Text(item['name'] ?? '',
-                    style: const TextStyle(fontSize: 13)),
-                subtitle: Text(
-                  item[valueKey] ?? '',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  onPressed: () => onRemove(index),
-                ),
-              );
-            }),
-            TextField(
-              controller: nameController,
-              style: const TextStyle(fontSize: 13),
-              decoration: InputDecoration(
-                isDense: true,
-                labelText: nameLabel,
-              ),
-            ),
-            TextField(
-              controller: valueController,
-              style: const TextStyle(fontSize: 13),
-              minLines: 2,
-              maxLines: 4,
-              decoration: InputDecoration(
-                isDense: true,
-                labelText: valueLabel,
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add'),
-              ),
-            ),
           ],
         ),
       ),
@@ -1268,21 +1050,6 @@ class _SettingsPageState extends State<SettingsPage>
                   await _syncAndRefreshFloatingStatus();
                 },
               ),
-            if (postprocess)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _openFloatingPromptDialog,
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('Edit text prompt'),
-                  ),
-                ),
-              ),
-            if (postprocess)
-              Text('The prompt can format or rewrite dictated text.',
-                  style: Theme.of(context).textTheme.bodySmall),
             if ((stt != AiProviderType.localAi &&
                     widget.settings.apiKeyFor(stt).isEmpty) ||
                 (postprocess &&
@@ -1346,7 +1113,8 @@ class _SettingsPageState extends State<SettingsPage>
 
   void _openFloatingPromptDialog() {
     _openPromptDialog(
-      labelText: 'Floating Dictation text prompt',
+      labelText:
+          _isIOS ? 'Polish prompt' : 'Polish and Floating Dictation prompt',
       initialText: widget.settings.dictationPrompt,
       onSave: (value) async {
         widget.settings.setDictationPrompt(value);
@@ -1368,384 +1136,34 @@ class _SettingsPageState extends State<SettingsPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Floating Dictation',
+              Text(_isIOS ? 'Polish' : 'Polish & Floating Dictation',
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 4),
-              Text('Dictate into text fields in other apps.',
+              Text(
+                  _isIOS
+                      ? 'Edit the instructions Polish uses to clean up your transcript.'
+                      : 'Polish works on the home screen without overlay or accessibility access. Floating Dictation is optional.',
                   style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 12),
-              _buildFloatingDictationCard(context),
+              Card(
+                child: ListTile(
+                  title: const Text('Dictation text prompt'),
+                  subtitle: _isIOS
+                      ? null
+                      : const Text(
+                          'Used by Polish and optional Floating Dictation text improvement.'),
+                  trailing: const Icon(Icons.edit_note),
+                  onTap: _openFloatingPromptDialog,
+                ),
+              ),
+              if (!_isIOS) ...[
+                const SizedBox(height: 16),
+                _buildFloatingDictationCard(context),
+              ],
             ],
           ),
         ),
       );
-
-  Widget _buildKeyboardTab(BuildContext context) {
-    final status = _keyboardStatus;
-    final providerReady = status.configReady &&
-        widget.settings.provider.supportsKeyboardDictation;
-    final voiceMode = widget.settings.voiceMode;
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        controller: _keyboardScrollController,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('EchoScribe keyboard',
-                style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text('Type and use the keyboard microphone in any text field.',
-                style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 12),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Keyboard status',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (voiceMode == 'echoscribe')
-                          _StatusPill(
-                            label: 'Microphone',
-                            ok: status.microphoneGranted,
-                            onPressed: KeyboardImeService.isAndroid
-                                ? () async {
-                                    await Permission.microphone.request();
-                                    await _syncAndRefreshKeyboardStatus();
-                                  }
-                                : null,
-                          ),
-                        _StatusPill(
-                          label: 'Keyboard on',
-                          ok: status.imeEnabled,
-                          onPressed: KeyboardImeService.isAndroid
-                              ? () async {
-                                  await KeyboardImeService
-                                      .openInputMethodSettings();
-                                  _refreshImeStatusBurst();
-                                }
-                              : null,
-                        ),
-                        if (voiceMode == 'echoscribe')
-                          _StatusPill(
-                            label: 'Speech provider',
-                            ok: providerReady,
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(_keyboardStatusMessage(status)),
-                                  duration: const Duration(milliseconds: 1400),
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: KeyboardImeService.isAndroid
-                            ? () async {
-                                await KeyboardImeService
-                                    .openInputMethodSettings();
-                                _refreshImeStatusBurst();
-                              }
-                            : null,
-                        icon: const Icon(Icons.keyboard_alt_outlined),
-                        label: const Text('Enable keyboard'),
-                      ),
-                    ),
-                    if (!KeyboardImeService.isAndroid)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Available on Android.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Keyboard layout',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment<String>(
-                            value: 'qwerty',
-                            label: Text('QWERTY'),
-                          ),
-                          ButtonSegment<String>(
-                            value: 'qwertz',
-                            label: Text('QWERTZ'),
-                          ),
-                        ],
-                        selected: {widget.settings.keyboardLayout},
-                        onSelectionChanged: (selected) {
-                          if (selected.isNotEmpty) {
-                            _setKeyboardLayout(selected.first);
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      widget.settings.keyboardLayout == 'qwertz'
-                          ? 'Spacebar shows Deutsch. Layout is set only here; the emoji key does not change it.'
-                          : 'Spacebar shows English. Layout is set only here; the emoji key does not change it.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Test keyboard',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        hintText: 'Type here to test…',
-                        border: OutlineInputBorder(),
-                      ),
-                      minLines: 2,
-                      maxLines: 4,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Keyboard microphone',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      key: ValueKey('keyboard-voice-$voiceMode'),
-                      initialValue: voiceMode,
-                      decoration: const InputDecoration(
-                        labelText: 'Keyboard microphone input',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'google',
-                            child: Text('Google voice typing')),
-                        DropdownMenuItem(
-                            value: 'echoscribe',
-                            child: Text('EchoScribe speech')),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) _setVoiceMode(value);
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      voiceMode == 'echoscribe'
-                          ? (widget.settings.provider.supportsKeyboardDictation
-                              ? 'Uses ${widget.settings.provider.brandName}'
-                              : '${widget.settings.provider.brandName} unsupported')
-                          : 'Uses Google voice typing for the keyboard microphone only.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: const EdgeInsets.only(top: 8),
-              child: SwitchListTile.adaptive(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-                secondary: const Icon(Icons.text_fields, size: 20),
-                title: const Text(
-                  'Auto-capitalize',
-                  style: TextStyle(fontSize: 14),
-                ),
-                subtitle: const Text(
-                  'At the start of a sentence and when the field is empty',
-                  style: TextStyle(fontSize: 12),
-                ),
-                value: widget.settings.autoCapitalizeEnabled,
-                onChanged: (val) {
-                  widget.settings.setAutoCapitalizeEnabled(val);
-                  setState(() {});
-                  _schedulePersistKeyboardSettings();
-                },
-              ),
-            ),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: const EdgeInsets.only(top: 8),
-              child: SwitchListTile.adaptive(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-                secondary: const Icon(Icons.vibration, size: 20),
-                title: const Text(
-                  'Haptic feedback',
-                  style: TextStyle(fontSize: 14),
-                ),
-                subtitle: const Text('Vibrate when a keyboard key is pressed'),
-                value: widget.settings.hapticFeedbackEnabled,
-                onChanged: (val) {
-                  widget.settings.setHapticFeedbackEnabled(val);
-                  setState(() {});
-                  _schedulePersistKeyboardSettings();
-                },
-              ),
-            ),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: const EdgeInsets.only(top: 8),
-              child: SwitchListTile.adaptive(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-                secondary: const Icon(Icons.volume_up, size: 20),
-                title: const Text(
-                  'Sound feedback',
-                  style: TextStyle(fontSize: 14),
-                ),
-                subtitle:
-                    const Text('Play a sound when a keyboard key is pressed'),
-                value: widget.settings.soundFeedbackEnabled,
-                onChanged: (val) {
-                  widget.settings.setSoundFeedbackEnabled(val);
-                  setState(() {});
-                  _schedulePersistKeyboardSettings();
-                },
-              ),
-            ),
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              margin: const EdgeInsets.only(top: 8),
-              child: SwitchListTile.adaptive(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-                secondary: const Icon(Icons.highlight, size: 20),
-                title: const Text(
-                  'Visual feedback',
-                  style: TextStyle(fontSize: 14),
-                ),
-                subtitle: const Text(
-                  'Highlight a keyboard key when pressed',
-                  style: TextStyle(fontSize: 12),
-                ),
-                value: widget.settings.opticalFeedbackEnabled,
-                onChanged: (val) {
-                  widget.settings.setOpticalFeedbackEnabled(val);
-                  setState(() {});
-                  _schedulePersistKeyboardSettings();
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Customize AI',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            _buildNamedPromptEditor(
-              title: 'Custom tone',
-              nameLabel: 'Name',
-              valueLabel: 'Prompt',
-              nameController: _toneNameCtrl,
-              valueController: _tonePromptCtrl,
-              items: widget.settings.customTones,
-              valueKey: 'prompt',
-              onAdd: _addCustomTone,
-              onRemove: _removeCustomTone,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Clipboard history is local on the IME (last ~20 entries) and is not sent over the network.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _keyboardStatusMessage(KeyboardImeStatus status) {
-    if (!KeyboardImeService.isAndroid) {
-      return 'Keyboard IME is Android only in v1';
-    }
-    if (!widget.settings.provider.supportsKeyboardDictation) {
-      return '${widget.settings.provider.brandName} does not support Keyboard STT.';
-    }
-    if (status.configReady) return 'Provider settings are ready';
-    if (widget.settings.provider == AiProviderType.localAi) {
-      return 'Configure reachable Local AI LLM and Whisper endpoints first';
-    }
-    return 'Add the ${widget.settings.provider.brandName} API key above';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1783,13 +1201,12 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           bottom: TabBar(
             controller: _tabController,
-            isScrollable: !_isIOS,
-            tabAlignment: _isIOS ? null : TabAlignment.start,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelPadding: const EdgeInsets.symmetric(horizontal: 8),
             tabs: [
               const Tab(text: 'App'),
-              if (!_isIOS) const Tab(text: 'Keyboard'),
-              if (!_isIOS) const Tab(text: 'Floating Dictation'),
+              Tab(text: _isIOS ? 'Polish' : 'Polish & Floating Dictation'),
             ],
           ),
         ),
@@ -1797,8 +1214,7 @@ class _SettingsPageState extends State<SettingsPage>
           controller: _tabController,
           children: [
             _buildAppTab(context),
-            if (!_isIOS) _buildKeyboardTab(context),
-            if (!_isIOS) _buildFloatingTab(context),
+            _buildFloatingTab(context),
           ],
         ),
       ),

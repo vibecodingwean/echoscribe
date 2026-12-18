@@ -122,9 +122,12 @@ void main() {
 
   group('modelSupportsNativeSpeakers', () {
     test('true only for dedicated file STT model', () {
+      expect(modelSupportsNativeSpeakers('gemini-transcribe-1'), isTrue);
       expect(modelSupportsNativeSpeakers('gemini-3.5-transcribe'), isTrue);
+      expect(modelSupportsNativeSpeakers('models/gemini-transcribe-1'), isTrue);
+      expect(modelSupportsNativeSpeakers('custom-gemini-transcribe-1'), isFalse);
       expect(
-        modelSupportsNativeSpeakers('gemini-3.5-transcribe-live'),
+        modelSupportsNativeSpeakers('gemini-transcribe-live-1'),
         isFalse,
       );
       expect(modelSupportsNativeSpeakers('gemini-3.7-flash'), isFalse);

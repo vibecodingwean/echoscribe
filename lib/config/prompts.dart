@@ -89,8 +89,8 @@ const String kDefaultDictationPrompt =
 class AiModelConfig {
   // ---------- OpenAI ----------
   // Pro models
-  static const String openAiSummaryPro = 'gpt-6.2-astra';
-  static const String openAiTranslationPro = 'gpt-6.2-astra';
+  static const String openAiSummaryPro = 'gpt-6.3-astra';
+  static const String openAiTranslationPro = 'gpt-6.3-astra';
   static const String openAiTranscriptionPro = 'gpt-transcribe';
   static const String openAiImagePro = 'gpt-image-2.6-sunburst';
   static const String openAiReasoningEffortPro = 'medium';
@@ -121,19 +121,19 @@ class AiModelConfig {
 
   // ---------- Gemini ----------
   // Pro models
-  static const String geminiSummaryPro = 'gemini-4-argon';
-  static const String geminiTranscriptionPro = 'gemini-3.5-transcribe';
-  static const String geminiTranslationPro = 'gemini-4-argon';
+  static const String geminiSummaryPro = 'gemini-4-carbon';
+  static const String geminiTranscriptionPro = 'gemini-transcribe-1';
+  static const String geminiTranslationPro = 'gemini-4-carbon';
   static const String geminiImagePro = 'gemini-3-pro-image';
 
   // Fast models
   static const String geminiSummaryFast = 'gemini-3.8-flash';
-  static const String geminiTranscriptionFast = 'gemini-3.5-transcribe';
+  static const String geminiTranscriptionFast = 'gemini-transcribe-1';
   static const String geminiTranslationFast = 'gemini-3.8-flash';
   static const String geminiImageFast = 'gemini-3.1-flash-image';
   static const String geminiTts = 'gemini-3.8-flash-tts';
   static const String geminiRealtimeTranscription =
-      'gemini-3.5-transcribe-live';
+      'gemini-transcribe-live-1';
 
   // Helper methods to get the right model based on 'Pro' toggle
   static String openAiSummary({required bool pro}) =>

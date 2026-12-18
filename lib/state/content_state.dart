@@ -16,6 +16,7 @@ class ContentState extends ChangeNotifier {
 
   final HistoryWriter _historyWriter;
   Future<void> _historySaveQueue = Future<void>.value();
+  Future<void> _modeSaveQueue = Future<void>.value();
   int _documentRevision = 0;
   int get documentRevision => _documentRevision;
 
@@ -27,14 +28,18 @@ class ContentState extends ChangeNotifier {
   final ValueNotifier<String> currentTranscript = ValueNotifier("");
   final ValueNotifier<String> sourceTranscript = ValueNotifier("");
   final ValueNotifier<String> currentSummary = ValueNotifier("");
+  final ValueNotifier<String> currentPolish = ValueNotifier("");
   final ValueNotifier<Uint8List?> currentImageBytes = ValueNotifier(null);
 
   String get currentTranscriptValue => currentTranscript.value;
   String get sourceTranscriptValue => sourceTranscript.value;
   String get currentSummaryValue => currentSummary.value;
+  String get currentPolishValue => currentPolish.value;
   String get currentPlaybackText => isSummaryMode
       ? PlaybackTextFormatter.summary(currentSummaryValue)
-      : PlaybackTextFormatter.transcript(currentTranscriptValue);
+      : _outputMode == OutputMode.polish
+          ? PlaybackTextFormatter.transcript(currentPolishValue)
+          : PlaybackTextFormatter.transcript(currentTranscriptValue);
 
   bool canPlayTts(AiProviderType provider) =>
       provider.supportsTts && currentPlaybackText.isNotEmpty;
@@ -48,9 +53,24 @@ class ContentState extends ChangeNotifier {
 
   OutputMode get outputMode => _outputMode;
   bool get isSummaryMode => _outputMode == OutputMode.summary;
+  static const _outputModeKey = 'main_output_mode';
+
+  Future<void> loadOutputMode() async {
+    await _modeSaveQueue;
+    final prefs = await SharedPreferences.getInstance();
+    _outputMode = OutputMode.fromString(
+        prefs.getString(_outputModeKey) ?? OutputMode.transcription.name);
+    notifyListeners();
+  }
+
   void setOutputMode(OutputMode mode) {
+    if (_outputMode == mode) return;
     _outputMode = mode;
     notifyListeners();
+    _modeSaveQueue = _modeSaveQueue.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_outputModeKey, mode.name);
+    }).catchError((_) {});
   }
 
   bool get isRecording => _isRecording;
@@ -73,6 +93,9 @@ class ContentState extends ChangeNotifier {
 
   void setCurrentTranscript(String text, {bool isSource = false}) {
     if (isSource) _documentRevision++;
+    if (isSource || currentTranscript.value != text) {
+      currentPolish.value = '';
+    }
     currentTranscript.value = text;
     if (isSource) {
       sourceTranscript.value = text;
@@ -82,12 +105,18 @@ class ContentState extends ChangeNotifier {
 
   void setSourceTranscript(String text) {
     _documentRevision++;
+    currentPolish.value = '';
     sourceTranscript.value = text;
     notifyListeners();
   }
 
   void setCurrentSummary(String text) {
     currentSummary.value = text;
+    notifyListeners();
+  }
+
+  void setCurrentPolish(String text) {
+    currentPolish.value = text;
     notifyListeners();
   }
 
@@ -101,6 +130,7 @@ class ContentState extends ChangeNotifier {
     currentTranscript.value = "";
     sourceTranscript.value = "";
     currentSummary.value = "";
+    currentPolish.value = "";
     currentImageBytes.value = null;
     logText.value = "";
     notifyListeners();
@@ -201,6 +231,9 @@ class ContentState extends ChangeNotifier {
   void updateActiveHistory(
       {String? transcript,
       String? summary,
+      String? polish,
+      bool clearPolish = false,
+      String? rawTranscript,
       String? mode,
       String? text,
       DateTime? createdAt,
@@ -209,6 +242,9 @@ class ContentState extends ChangeNotifier {
     final changed = _updateActiveHistory(
       transcript: transcript,
       summary: summary,
+      polish: polish,
+      clearPolish: clearPolish,
+      rawTranscript: rawTranscript,
       mode: mode,
       text: text,
       createdAt: createdAt,
@@ -221,6 +257,9 @@ class ContentState extends ChangeNotifier {
   Future<void> updateActiveHistoryAndPersist({
     String? transcript,
     String? summary,
+    String? polish,
+    bool clearPolish = false,
+    String? rawTranscript,
     String? mode,
     String? text,
     DateTime? createdAt,
@@ -230,6 +269,9 @@ class ContentState extends ChangeNotifier {
     final changed = _updateActiveHistory(
       transcript: transcript,
       summary: summary,
+      polish: polish,
+      clearPolish: clearPolish,
+      rawTranscript: rawTranscript,
       mode: mode,
       text: text,
       createdAt: createdAt,
@@ -242,6 +284,9 @@ class ContentState extends ChangeNotifier {
   bool _updateActiveHistory({
     String? transcript,
     String? summary,
+    String? polish,
+    bool clearPolish = false,
+    String? rawTranscript,
     String? mode,
     String? text,
     DateTime? createdAt,
@@ -255,6 +300,9 @@ class ContentState extends ChangeNotifier {
     _history[idx] = current.copyWith(
       transcript: transcript ?? current.transcript,
       summary: summary ?? current.summary,
+      polish: polish,
+      clearPolish: clearPolish,
+      rawTranscript: rawTranscript ?? current.rawTranscript,
       mode: mode ?? current.mode,
       text: text ?? current.text,
       createdAt: createdAt ?? current.createdAt,
@@ -307,6 +355,7 @@ class ContentState extends ChangeNotifier {
     currentTranscript.dispose();
     sourceTranscript.dispose();
     currentSummary.dispose();
+    currentPolish.dispose();
     currentImageBytes.dispose();
     super.dispose();
   }

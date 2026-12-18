@@ -13,14 +13,14 @@ export const gemini = {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          ...(cleanModel === 'gemini-4-argon' ? {
+          ...(cleanModel === 'gemini-4-carbon' ? {
             generationConfig: { maxOutputTokens: 32768, thinkingConfig: { thinkingLevel: 'low' } }
           } : {})
         })
       }
     }, apiKey);
     const candidate = body?.candidates?.[0];
-    if (cleanModel === 'gemini-4-argon' && candidate?.finishReason !== 'STOP') {
+    if (cleanModel === 'gemini-4-carbon' && candidate?.finishReason !== 'STOP') {
       throw new Error('Gemini did not complete the answer. No partial result was used.');
     }
     const summary = (candidate?.content?.parts || [])

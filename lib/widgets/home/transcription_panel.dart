@@ -59,6 +59,7 @@ class TranscriptionPanel extends StatefulWidget {
   final String title;
   final ValueNotifier<String> transcriptNotifier;
   final ValueNotifier<String> summaryNotifier;
+  final ValueNotifier<String> polishNotifier;
   final ValueNotifier<String> logTextNotifier;
   final ValueNotifier<Uint8List?> imageBytesNotifier;
   final bool isGeneratingImage;
@@ -68,6 +69,7 @@ class TranscriptionPanel extends StatefulWidget {
   final ValueNotifier<Duration> recordDurationNotifier;
   final Duration maxRecordDuration;
   final bool isSummaryMode;
+  final bool isPolishMode;
   final bool isDebugMode;
   final bool isRealtime;
   final VoidCallback onCopy;
@@ -83,6 +85,7 @@ class TranscriptionPanel extends StatefulWidget {
     required this.title,
     required this.transcriptNotifier,
     required this.summaryNotifier,
+    required this.polishNotifier,
     required this.logTextNotifier,
     required this.imageBytesNotifier,
     required this.isGeneratingImage,
@@ -92,6 +95,7 @@ class TranscriptionPanel extends StatefulWidget {
     required this.recordDurationNotifier,
     required this.maxRecordDuration,
     required this.isSummaryMode,
+    required this.isPolishMode,
     required this.isDebugMode,
     this.isRealtime = false,
     required this.onCopy,
@@ -145,7 +149,8 @@ class TranscriptionPanelState extends State<TranscriptionPanel> {
                     );
                     await file.writeAsBytes(bytes);
                     await SharePlus.instance.share(
-                      ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+                      ShareParams(
+                          files: [XFile(file.path, mimeType: 'image/png')]),
                     );
                     return;
                   }
@@ -226,18 +231,22 @@ class TranscriptionPanelState extends State<TranscriptionPanel> {
       animation: Listenable.merge([
         widget.transcriptNotifier,
         widget.summaryNotifier,
+        widget.polishNotifier,
         widget.logTextNotifier,
         widget.imageBytesNotifier,
       ]),
       builder: (context, child) {
-        final bool showAsLog =
-            (widget.isDebugMode || (widget.isLoading || (widget.isRecording && !widget.isRealtime))) &&
-                widget.logTextNotifier.value.isNotEmpty;
+        final bool showAsLog = (widget.isDebugMode ||
+                (widget.isLoading ||
+                    (widget.isRecording && !widget.isRealtime))) &&
+            widget.logTextNotifier.value.isNotEmpty;
         final String displayText = showAsLog
             ? widget.logTextNotifier.value
             : (widget.isSummaryMode
                 ? widget.summaryNotifier.value
-                : widget.transcriptNotifier.value);
+                : widget.isPolishMode
+                    ? widget.polishNotifier.value
+                    : widget.transcriptNotifier.value);
 
         return GestureDetector(
           onDoubleTap: () {
@@ -274,7 +283,13 @@ class TranscriptionPanelState extends State<TranscriptionPanel> {
                           child: Text(
                             widget.isRecording
                                 ? "Listening..."
-                                : (widget.isLoading ? "Transcribing..." : "Your transcription will appear here..."),
+                                : (widget.isLoading
+                                    ? "Working..."
+                                    : widget.isPolishMode
+                                        ? "Your polished text will appear here..."
+                                        : widget.isSummaryMode
+                                            ? "Your summary will appear here..."
+                                            : "Your transcription will appear here..."),
                             style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme

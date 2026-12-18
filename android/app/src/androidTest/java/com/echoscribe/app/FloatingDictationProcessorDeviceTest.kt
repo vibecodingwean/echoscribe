@@ -22,12 +22,12 @@ class FloatingDictationProcessorDeviceTest {
         audio.writeBytes(byteArrayOf(1, 2, 3))
         val visited = mutableListOf<String>()
         val uses = mutableListOf<Pair<String, String>>()
-        val keyboardKey = CharArray(3) { 'k' }.concatToString()
+        val appKey = CharArray(3) { 'k' }.concatToString()
         val sttKey = CharArray(3) { 's' }.concatToString()
         val textKey = CharArray(3) { 't' }.concatToString()
         val config = NativeDictationConfig(
-            enabled = true, floatingEnabled = true, provider = "openai", brandName = "GPT",
-            apiKey = keyboardKey, targetLanguageCode = "auto", dictationPrompt = "Preserve place names",
+            floatingEnabled = true, provider = "openai", brandName = "GPT",
+            apiKey = appKey, targetLanguageCode = "auto", dictationPrompt = "Preserve place names",
             transcriptionModel = "gpt-transcribe", formattingModel = "gpt-5-mini", reasoningEffort = "none",
             supportsDictation = true, localAiLlmUrl = "", localAiWhisperUrl = "",
             floatingSttProvider = "elevenLabs", floatingSttBrandName = "ElevenLabs",

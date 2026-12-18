@@ -76,14 +76,12 @@ enum AiProviderType {
 
   bool get supportsTranslation => this != AiProviderType.elevenLabs;
 
-  bool get supportsKeyboardDictation =>
+  bool get supportsFloatingDictation =>
       this == AiProviderType.openai ||
       this == AiProviderType.gemini ||
       this == AiProviderType.xai ||
       this == AiProviderType.localAi ||
       this == AiProviderType.elevenLabs;
-
-  bool get supportsFloatingDictation => supportsKeyboardDictation;
 
   /// Whether this provider REQUIRES local URL content extraction.
   bool get mustExtractUrl {
@@ -139,10 +137,12 @@ enum AiProviderType {
 
 enum OutputMode {
   transcription,
+  polish,
   summary;
 
   static OutputMode fromString(String s) {
     if (s == 'summary') return OutputMode.summary;
+    if (s == 'polish') return OutputMode.polish;
     return OutputMode.transcription;
   }
 }

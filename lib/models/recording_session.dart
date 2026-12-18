@@ -10,6 +10,8 @@ class RecordingSessionMetadata {
     required this.translationModel,
     required this.summaryModel,
     required this.reasoningEffort,
+    required this.outputMode,
+    required this.dictationPrompt,
     this.summaryPrompt,
     this.localAiLlmUrl,
     this.localAiWhisperUrl,
@@ -23,6 +25,8 @@ class RecordingSessionMetadata {
   final String translationModel;
   final String summaryModel;
   final String? reasoningEffort;
+  final OutputMode outputMode;
+  final String dictationPrompt;
   final String? summaryPrompt;
   final String? localAiLlmUrl;
   final String? localAiWhisperUrl;

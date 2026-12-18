@@ -42,7 +42,7 @@ try {
   await worker.evaluate(() => {
     globalThis.fetch = async (url, request) => {
       globalThis.__echoscribeSmoke = { url, body: JSON.parse(request.body) };
-      if (url.includes('gemini-4-argon')) {
+      if (url.includes('gemini-4-carbon')) {
         return new Response(JSON.stringify({ candidates: [{
           finishReason: 'STOP', content: { parts: [{ thought: true, text: 'Hidden' }, { text: 'Mocked Gemini summary.' }] }
         }] }), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -88,7 +88,7 @@ try {
   assert.equal(request?.url, 'https://api.anthropic.com/v1/messages');
   assert.equal(request?.body?.model, 'claude-haiku-5-5');
   await page.locator('#provider').selectOption('gemini');
-  await page.locator('#model').selectOption('gemini-4-argon');
+  await page.locator('#model').selectOption('gemini-4-carbon');
   await page.locator('#api-key').fill('placeholder-gemini-only');
   await page.locator('#save').click();
   await page.locator('#provider-consent-toggle').click();
@@ -98,7 +98,7 @@ try {
   const geminiRequest = await worker.evaluate(() => globalThis.__echoscribeSmoke || null);
   assert.equal(geminiResult.ok, true);
   assert.equal(geminiResult.summary, 'Mocked Gemini summary.');
-  assert.match(geminiRequest?.url, /gemini-4-argon:generateContent$/);
+  assert.match(geminiRequest?.url, /gemini-4-carbon:generateContent$/);
   assert.equal(geminiRequest?.body?.generationConfig?.thinkingConfig?.thinkingLevel, 'low');
   await page.locator('#provider').selectOption('xai');
   assert.deepEqual(await page.locator('#model option').allTextContents(), [
@@ -118,7 +118,7 @@ try {
   assert.equal(xaiRequest?.body?.model, 'grok-4.7');
   await page.locator('#provider').selectOption('openai');
   assert.deepEqual(await page.locator('#model option').allTextContents(), [
-    'Fast — gpt-6-luna', 'Pro — gpt-6.2-astra',
+    'Fast — gpt-6-luna', 'Pro — gpt-6.3-astra',
   ]);
   const openaiSaved = await page.evaluate(() => chrome.runtime.sendMessage({
     type: 'saveSettings',
@@ -126,9 +126,9 @@ try {
     apiKey: { provider: 'openai', value: 'placeholder-openai-only' },
   }));
   assert.equal(openaiSaved.ok, true);
-  assert.equal(openaiSaved.settings.models.openai, 'gpt-6.2-astra');
+  assert.equal(openaiSaved.settings.models.openai, 'gpt-6.3-astra');
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('#model')?.value === 'gpt-6.2-astra');
+  await page.waitForFunction(() => document.querySelector('#model')?.value === 'gpt-6.3-astra');
   await page.locator('#provider-consent-toggle').click();
   await page.getByText('Transfer allowed', { exact: true }).waitFor();
   const openaiResult = await page.evaluate(() => chrome.runtime.sendMessage({
@@ -138,8 +138,8 @@ try {
   assert.equal(openaiResult.ok, true);
   assert.equal(openaiResult.summary, 'Mocked OpenAI summary.');
   assert.equal(openaiRequest?.url, 'https://api.openai.com/v1/chat/completions');
-  assert.equal(openaiRequest?.body?.model, 'gpt-6.2-astra');
-  console.log('chrome_smoke=PASS models=claude-haiku-5-5,gemini-4-argon,grok-4.7,gpt-6.2-astra consent=verified');
+  assert.equal(openaiRequest?.body?.model, 'gpt-6.3-astra');
+  console.log('chrome_smoke=PASS models=claude-haiku-5-5,gemini-4-carbon,grok-4.7,gpt-6.3-astra consent=verified');
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

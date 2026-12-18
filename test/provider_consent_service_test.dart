@@ -45,6 +45,30 @@ void main() {
         isFalse);
   });
 
+  test('Polish consent names the rewrite action and selected provider',
+      () async {
+    ProviderConsentRequest? disclosure;
+    final provider = ConsentAwareProvider(
+      provider: AiProviderType.openai,
+      delegate: _CountingProvider(),
+      consent: ProviderConsentService(requestPermission: (request) async {
+        disclosure = request;
+        return true;
+      }),
+    );
+    await provider.summarize(
+      apiKey: 'test-key',
+      text: 'dictated text',
+      model: 'test-model',
+      targetLanguageCode: 'auto',
+      summaryPrompt: 'Rewrite politely',
+      polish: true,
+    );
+    expect(disclosure?.provider, AiProviderType.openai);
+    expect(disclosure?.dataType, contains('dictated transcript'));
+    expect(disclosure?.purpose, 'polishing dictated text');
+  });
+
   test('denied speech generation opens no speech connection', () async {
     var requests = 0;
     final service = TtsService(
@@ -398,6 +422,7 @@ class _CountingProvider implements AiProvider {
       required String model,
       required String targetLanguageCode,
       String? summaryPrompt,
+      bool polish = false,
       String? reasoningEffort}) async {
     calls++;
     return 'summary';

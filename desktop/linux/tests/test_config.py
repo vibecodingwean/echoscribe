@@ -70,16 +70,17 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unsupported API provider"):
                 config.active_provider("transcription")
 
-    def test_default_gemini_transcription_model_is_3_5_transcribe(self) -> None:
-        self.assertEqual(DEFAULTS["gemini"]["transcription_model"], "gemini-3.5-transcribe")
+    def test_default_gemini_transcription_model_is_transcribe_1(self) -> None:
+        self.assertEqual(DEFAULTS["gemini"]["transcription_model"], "gemini-transcribe-1")
 
-    def test_legacy_gemini_transcription_models_migrate_to_3_5_transcribe(self) -> None:
+    def test_legacy_gemini_transcription_models_migrate_to_transcribe_1(self) -> None:
         for legacy in (
             "gemini-3.6-flash",
             "gemini-3.7-flash",
             "gemini-3.8-flash",
             "gemini-3.1-pro-preview",
             "gemini-3.1-flash-lite",
+            "gemini-3.5-transcribe",
         ):
             with self.subTest(legacy=legacy):
                 with tempfile.TemporaryDirectory() as raw:
@@ -93,7 +94,7 @@ class ConfigTests(unittest.TestCase):
                         loaded = load_config(root)
                     self.assertEqual(
                         loaded.data["gemini"]["transcription_model"],
-                        "gemini-3.5-transcribe",
+                        "gemini-transcribe-1",
                     )
 
     def test_xai_batch_stt_default_and_legacy_migration(self) -> None:

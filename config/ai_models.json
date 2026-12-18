@@ -2,11 +2,11 @@
   "openai": {
     "summary": {
       "fast": "gpt-6-luna",
-      "pro": "gpt-6.2-astra"
+      "pro": "gpt-6.3-astra"
     },
     "translation": {
       "fast": "gpt-6-luna",
-      "pro": "gpt-6.2-astra"
+      "pro": "gpt-6.3-astra"
     },
     "transcription": {
       "fast": "gpt-transcribe",
@@ -25,15 +25,15 @@
   "gemini": {
     "summary": {
       "fast": "gemini-3.8-flash",
-      "pro": "gemini-4-argon"
+      "pro": "gemini-4-carbon"
     },
     "translation": {
       "fast": "gemini-3.8-flash",
-      "pro": "gemini-4-argon"
+      "pro": "gemini-4-carbon"
     },
     "transcription": {
-      "fast": "gemini-3.5-transcribe",
-      "pro": "gemini-3.5-transcribe"
+      "fast": "gemini-transcribe-1",
+      "pro": "gemini-transcribe-1"
     },
     "image": {
       "fast": "gemini-3.1-flash-image",
@@ -41,7 +41,7 @@
     },
     "tts": "gemini-3.8-flash-tts",
     "realtime": {
-      "transcription": "gemini-3.5-transcribe-live"
+      "transcription": "gemini-transcribe-live-1"
     }
   },
   "anthropic": {

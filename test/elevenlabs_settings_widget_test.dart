@@ -2,30 +2,15 @@ import 'package:echoscribe/models/enums.dart';
 import 'package:echoscribe/pages/settings_page.dart';
 import 'package:echoscribe/state/settings_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const keyboardChannel = MethodChannel('com.echoscribe.app/keyboard_ime');
   const floatingChannel =
       MethodChannel('com.echoscribe.app/floating_dictation');
 
   setUp(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(keyboardChannel, (call) async {
-      if (call.method == 'getStatus') {
-        return <String, dynamic>{
-          'isAndroid': false,
-          'microphoneGranted': false,
-          'imeEnabled': false,
-          'voiceMode': 'google',
-          'keyboardLayout': 'qwertz',
-          'configReady': false,
-          'provider': '',
-        };
-      }
-      return null;
-    });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(floatingChannel, (call) async {
       if (call.method == 'getStatus') {
@@ -44,8 +29,6 @@ void main() {
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(keyboardChannel, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(floatingChannel, null);
   });
@@ -103,36 +86,6 @@ void main() {
     );
   });
 
-  testWidgets('keyboard tab uses English labels', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(home: SettingsPage(settings: SettingsState())),
-    );
-    await tester.pump();
-
-    expect(find.text('Keyboard'), findsOneWidget);
-    expect(find.text('Tastatur'), findsNothing);
-
-    await tester.tap(find.widgetWithText(Tab, 'Keyboard'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('Enable keyboard'), findsOneWidget);
-    expect(find.text('QWERTY'), findsOneWidget);
-    expect(find.text('QWERTZ'), findsOneWidget);
-    expect(find.text('Auto-capitalize'), findsOneWidget);
-    expect(find.text('Haptic feedback'), findsOneWidget);
-    expect(find.text('Custom tone'), findsOneWidget);
-    expect(find.text('Personal dictionary'), findsNothing);
-    expect(find.text('Custom grammar'), findsNothing);
-    expect(find.text('Custom assistant'), findsNothing);
-    expect(find.text('Custom assistants'), findsNothing);
-    expect(find.text('Tastatur aktivieren'), findsNothing);
-    expect(find.text('Automatisch großschreiben'), findsNothing);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 4));
-  });
-
   testWidgets('Floating Dictation has a separate two-stage settings tab',
       (tester) async {
     final settings = SettingsState()
@@ -143,13 +96,7 @@ void main() {
     await tester
         .pumpWidget(MaterialApp(home: SettingsPage(settings: settings)));
     await tester.pump();
-    await tester.tap(find.widgetWithText(Tab, 'Keyboard'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('EchoScribe keyboard'), findsOneWidget);
-    expect(find.text('Floating Dictation'), findsOneWidget);
-    expect(find.text('1 · Transcribe speech'), findsNothing);
-    await tester.tap(find.widgetWithText(Tab, 'Floating Dictation'));
+    await tester.tap(find.widgetWithText(Tab, 'Polish & Floating Dictation'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
@@ -157,18 +104,39 @@ void main() {
     expect(find.text('2 · Improve text (optional)'), findsOneWidget);
     expect(find.textContaining('No text provider or prompt is used'),
         findsOneWidget);
-    expect(find.text('Edit text prompt'), findsNothing);
+    expect(find.text('Dictation text prompt'), findsOneWidget);
     expect(find.text('Review ElevenLabs audio sharing'), findsOneWidget);
     expect(find.text('Review Claude text sharing'), findsNothing);
+    await tester.ensureVisible(find.text('Apply a text prompt'));
     await tester.tap(find.text('Apply a text prompt'));
     await tester.pump();
     expect(settings.floatingPostprocessEnabled, isTrue);
-    expect(find.text('Edit text prompt'), findsOneWidget);
+    expect(find.text('Dictation text prompt'), findsOneWidget);
     expect(find.text('Review Claude text sharing'), findsOneWidget);
     expect(settings.floatingSttProvider, AiProviderType.elevenLabs);
     expect(settings.floatingLlmProvider, AiProviderType.anthropic);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Polish prompt is editable on iOS without floating access',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final settings = SettingsState()..setFloatingDictationEnabled(false);
+      await tester
+          .pumpWidget(MaterialApp(home: SettingsPage(settings: settings)));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(Tab, 'Polish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dictation text prompt'), findsOneWidget);
+      expect(find.text('Show floating microphone'), findsNothing);
+      await tester.tap(find.text('Dictation text prompt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Polish prompt'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('Floating readiness identifies a missing text provider key',
@@ -182,7 +150,7 @@ void main() {
     await tester
         .pumpWidget(MaterialApp(home: SettingsPage(settings: settings)));
     await tester.pump();
-    await tester.tap(find.widgetWithText(Tab, 'Floating Dictation'));
+    await tester.tap(find.widgetWithText(Tab, 'Polish & Floating Dictation'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.ensureVisible(find.text('Dictation ready'));

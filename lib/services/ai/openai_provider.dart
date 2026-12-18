@@ -28,6 +28,7 @@ class OpenAiProvider implements AiProvider {
     required String model,
     required String targetLanguageCode,
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
   }) {
     return _summary.summarizeOpenAI(
@@ -36,6 +37,7 @@ class OpenAiProvider implements AiProvider {
       model: model,
       targetLanguageCode: targetLanguageCode,
       summaryPrompt: summaryPrompt,
+      polish: polish,
       reasoningEffort: reasoningEffort,
     );
   }

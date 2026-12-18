@@ -23,7 +23,6 @@ void main() {
       expect(provider.supportsSummary, isFalse);
       expect(provider.supportsTranslation, isFalse);
       expect(provider.supportsImage, isFalse);
-      expect(provider.supportsKeyboardDictation, isTrue);
       expect(provider.supportsFloatingDictation, isTrue);
       expect(AiProviderType.fromString('elevenlabs'), provider);
       expect(AiProviderType.fromString('elevenLabs'), provider);

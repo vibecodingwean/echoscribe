@@ -5,7 +5,8 @@ const DEPRECATED_MODELS = Object.freeze({
   'gemini-3.1-flash-lite': 'gemini-3.8-flash',
   'gemini-3.6-flash': 'gemini-3.8-flash',
   'gemini-3.7-flash': 'gemini-3.8-flash',
-  'gemini-3.1-pro-preview': 'gemini-4-argon',
+  'gemini-3.1-pro-preview': 'gemini-4-carbon',
+  'gemini-4-argon': 'gemini-4-carbon',
   'grok-4.5': 'grok-4.7',
   'grok-4.6': 'grok-4.7',
   'claude-sonnet-5': 'claude-haiku-5-5',
@@ -13,8 +14,9 @@ const DEPRECATED_MODELS = Object.freeze({
   'claude-opus-5': 'claude-opus-5-5'
 });
 const OPENAI_DEPRECATED_MODELS = Object.freeze({
-  'gpt-5.6-sol': 'gpt-6.2-astra',
-  'gpt-6-astra': 'gpt-6.2-astra',
+  'gpt-5.6-sol': 'gpt-6.3-astra',
+  'gpt-6-astra': 'gpt-6.3-astra',
+  'gpt-6.2-astra': 'gpt-6.3-astra',
   'gpt-5.6-terra': 'gpt-6-luna'
 });
 

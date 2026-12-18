@@ -1,7 +1,7 @@
 export const PROVIDERS = Object.freeze({
   openai: {
     label: 'OpenAI', defaultModel: 'gpt-6-luna',
-    models: [{ id: 'gpt-6-luna', tier: 'Fast' }, { id: 'gpt-6.2-astra', tier: 'Pro' }]
+    models: [{ id: 'gpt-6-luna', tier: 'Fast' }, { id: 'gpt-6.3-astra', tier: 'Pro' }]
   },
   anthropic: {
     label: 'Anthropic', defaultModel: 'claude-haiku-5-5',
@@ -9,7 +9,7 @@ export const PROVIDERS = Object.freeze({
   },
   gemini: {
     label: 'Google Gemini', defaultModel: 'gemini-3.8-flash',
-    models: [{ id: 'gemini-3.8-flash', tier: 'Fast' }, { id: 'gemini-4-argon', tier: 'Pro' }]
+    models: [{ id: 'gemini-3.8-flash', tier: 'Fast' }, { id: 'gemini-4-carbon', tier: 'Pro' }]
   },
   xai: {
     label: 'xAI', defaultModel: 'grok-4.3',

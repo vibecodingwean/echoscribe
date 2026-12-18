@@ -25,6 +25,7 @@ class ElevenLabsProvider implements AiProvider {
     required String model,
     required String targetLanguageCode,
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
   }) {
     throw const AppException('ElevenLabs does not support summaries.');

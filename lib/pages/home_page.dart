@@ -6,7 +6,6 @@ import "package:share_handler/share_handler.dart";
 
 import "package:echoscribe/services/service_locator.dart";
 import "package:echoscribe/services/debug_console.dart";
-import "package:echoscribe/services/keyboard_ime_service.dart";
 import "package:echoscribe/services/floating_dictation_service.dart";
 import "package:echoscribe/services/url_handler.dart";
 
@@ -24,6 +23,7 @@ import "package:echoscribe/services/launch_overlay_policy.dart";
 import "package:echoscribe/widgets/whats_new_dialog.dart";
 
 import "package:echoscribe/widgets/home/recording_controls.dart";
+import "package:echoscribe/widgets/home/output_mode_selector.dart";
 import "package:echoscribe/widgets/home/share_content_sheet.dart";
 import "package:echoscribe/widgets/home/transcription_panel.dart";
 import "package:echoscribe/models/enums.dart";
@@ -109,13 +109,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _bootstrap() async {
     await _initializeFromStorage();
     await _content.loadHistory();
+    await _content.loadOutputMode();
+    if (!_settings.provider.supportsSummary) {
+      _content.setOutputMode(OutputMode.transcription);
+    }
     final hasInitialShare = await _initShareHandling();
     if (mounted) {
       setState(() {
         _isLoading = false;
       });
     }
-    unawaited(KeyboardImeService.syncSettings(_settings));
     unawaited(FloatingDictationService.syncSettings(_settings));
     if (mounted) {
       await _maybeShowLaunchOverlay(hasInitialShare);
@@ -155,16 +158,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final floatingLlmProvider = await secure.readFloatingLlmProvider();
       final floatingPostprocessEnabled =
           await secure.readFloatingPostprocessEnabled();
-      final voiceMode = await secure.readVoiceMode();
-      final storedLayout = await secure.readKeyboardLayout();
-      final autocorrectEnabled = await secure.readAutocorrectEnabled();
-      final autoCapitalizeEnabled = await secure.readAutoCapitalizeEnabled();
-      final hapticFeedbackEnabled = await secure.readHapticFeedbackEnabled();
-      final soundFeedbackEnabled = await secure.readSoundFeedbackEnabled();
-      final opticalFeedbackEnabled = await secure.readOpticalFeedbackEnabled();
-      final customTones = await secure.readCustomTones();
-      final customGrammar = await secure.readCustomGrammar();
-      final customAssistants = await secure.readCustomAssistants();
       final lastIntent = await secure.readLastSharedIntentId();
 
       _settings.setProvider(provider);
@@ -207,34 +200,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       if (floatingPostprocessEnabled != null) {
         _settings.setFloatingPostprocessEnabled(floatingPostprocessEnabled);
-      }
-      _settings.setVoiceMode(voiceMode);
-      _settings.setKeyboardLayout(
-        KeyboardImeService.resolveLayout(
-          storedLayout,
-          languageCode:
-              WidgetsBinding.instance.platformDispatcher.locale.languageCode,
-        ),
-      );
-      _settings.setAutocorrectEnabled(autocorrectEnabled);
-      _settings.setAutoCapitalizeEnabled(autoCapitalizeEnabled);
-      _settings.setHapticFeedbackEnabled(hapticFeedbackEnabled);
-      _settings.setSoundFeedbackEnabled(soundFeedbackEnabled);
-      _settings.setOpticalFeedbackEnabled(opticalFeedbackEnabled);
-      final mergedTones = KeyboardImeService.mergeCustomTones(
-        tones: customTones,
-        grammar: customGrammar,
-        assistants: customAssistants,
-      );
-      _settings.setCustomTones(mergedTones);
-      _settings.setCustomGrammar(const []);
-      _settings.setCustomAssistants(const []);
-      if (customGrammar.isNotEmpty ||
-          customAssistants.isNotEmpty ||
-          mergedTones.length != customTones.length) {
-        unawaited(secure.saveCustomTones(mergedTones));
-        unawaited(secure.saveCustomGrammar(const []));
-        unawaited(secure.saveCustomAssistants(const []));
       }
       _settings.setLastSharedIntentId(lastIntent);
     } catch (_) {}
@@ -371,11 +336,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     _content.isRecording) &&
                 _content.logText.value.isNotEmpty
             ? _content.logText.value
-            : (_content.isSummaryMode
-                ? _content.currentSummaryValue
-                : HomeController.cleanTranscriptText(
-                    _content.currentTranscriptValue)))
+            : _selectedOutputText())
         .trim();
+  }
+
+  String _selectedOutputText() {
+    switch (_content.outputMode) {
+      case OutputMode.transcription:
+        return HomeController.cleanTranscriptText(
+            _content.currentTranscriptValue);
+      case OutputMode.polish:
+        return _content.currentPolishValue;
+      case OutputMode.summary:
+        return _content.currentSummaryValue;
+    }
+  }
+
+  Future<void> _selectOutputMode(OutputMode mode) async {
+    if (_controller.outputModeLocked) return;
+    if (mode != OutputMode.transcription &&
+        !_settings.provider.supportsSummary) {
+      return;
+    }
+    _content.setOutputMode(mode);
+    if (_content.currentTranscriptValue.trim().isEmpty) {
+      return;
+    }
+    if (mode == OutputMode.polish && _content.currentPolishValue.isEmpty) {
+      await _controller.polishCurrentTranscript();
+    } else if (mode == OutputMode.summary &&
+        _content.currentSummaryValue.isEmpty) {
+      await _controller.summarizeCurrentTranscript();
+    }
   }
 
   String _currentPlaybackText() {
@@ -441,11 +433,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final oldLang = _settings.targetLanguageCode;
                   _settings.setTargetLanguageCode(value);
                   await _sl.secureStorage.saveTargetLanguageCode(value);
-                  await KeyboardImeService.syncSettings(_settings);
                   await FloatingDictationService.syncSettings(_settings);
                   if (!context.mounted) return;
                   navigator.pop();
-                  if (oldLang != value &&
+                  if (!_controller.outputModeLocked &&
+                      oldLang != value &&
                       _content.sourceTranscriptValue.isNotEmpty) {
                     await _controller.reprocessOriginalTranscript();
                   }
@@ -518,8 +510,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final color = Theme.of(context).colorScheme;
 
     return ListenableBuilder(
-        listenable: Listenable.merge([_settings, _content, _playback]),
+        listenable:
+            Listenable.merge([_settings, _content, _playback, _controller]),
         builder: (context, _) {
+          final busy = _controller.outputModeLocked;
+          final providerReady = _settings.hasActiveApiKey;
           return Scaffold(
             extendBodyBehindAppBar: true,
             appBar: AppBar(
@@ -538,32 +533,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 IconButton(
                   icon: const Icon(Icons.history),
                   tooltip: "History",
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => HistoryPage(
-                            content: _content,
-                            settings: _settings,
-                            secureStorage: _sl.secureStorage,
-                          ))),
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => HistoryPage(
+                                content: _content,
+                                settings: _settings,
+                                secureStorage: _sl.secureStorage,
+                              ))),
                 ),
                 IconButton(
                   icon: const Icon(Icons.language),
                   tooltip: _settings.provider.supportsTranslation
                       ? "Target language"
                       : "${_settings.provider.brandName} does not support translation",
-                  onPressed: _settings.provider.supportsTranslation
+                  onPressed: !busy && _settings.provider.supportsTranslation
                       ? _showLanguagePicker
                       : null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.vpn_key),
                   tooltip: "API Config",
-                  onPressed: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => SettingsPage(settings: _settings)));
-                    if (!_settings.provider.supportsSummary) {
-                      _content.setOutputMode(OutputMode.transcription);
-                    }
-                  },
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          await Navigator.of(context).push(MaterialPageRoute(
+                              builder: (_) =>
+                                  SettingsPage(settings: _settings)));
+                          if (!_settings.provider.supportsSummary) {
+                            _content.setOutputMode(OutputMode.transcription);
+                          }
+                        },
                 ),
               ],
             ),
@@ -573,9 +573,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final isLandscape = orientation == Orientation.landscape;
 
                   final transcriptionPanel = TranscriptionPanel(
-                    title: _content.isSummaryMode ? "Summary" : "Transcription",
+                    title: switch (_content.outputMode) {
+                      OutputMode.polish => "Polish",
+                      OutputMode.summary => "Summary",
+                      _ => "Transcription",
+                    },
                     transcriptNotifier: _content.currentTranscript,
                     summaryNotifier: _content.currentSummary,
+                    polishNotifier: _content.currentPolish,
                     logTextNotifier: _content.logText,
                     imageBytesNotifier: _content.currentImageBytes,
                     isGeneratingImage: _content.isGeneratingImage,
@@ -591,18 +596,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 ? const Duration(minutes: 10)
                                 : const Duration(minutes: 10)),
                     isSummaryMode: _content.isSummaryMode,
+                    isPolishMode: _content.outputMode == OutputMode.polish,
                     isDebugMode: _settings.debugMode,
                     onCopy: () async {
-                      final t = ((_settings.debugMode ||
-                                      _content.isTranscribing ||
-                                      _content.isRecording) &&
-                                  _content.logText.value.isNotEmpty
-                              ? _content.logText.value
-                              : (_content.isSummaryMode
-                                  ? _content.currentSummaryValue
-                                  : HomeController.cleanTranscriptText(
-                                      _content.currentTranscriptValue)))
-                          .trim();
+                      final t = _currentShareText();
                       if (t.isEmpty) return;
                       await _content.addToClipboard(t);
                       _showSuccess("Copied");
@@ -623,75 +620,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final controls = Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final totalWidth = constraints.maxWidth;
-                          final minWidth = (totalWidth - 8) / 2;
-                          final isTranscription =
-                              _content.outputMode == OutputMode.transcription;
-                          return ToggleButtons(
-                            isSelected: [isTranscription, !isTranscription],
-                            onPressed: (index) async {
-                              if (index == 1 &&
-                                  !_settings.provider.supportsSummary) {
-                                return;
-                              }
-                              if (index == 0) {
-                                _content
-                                    .setOutputMode(OutputMode.transcription);
-                              } else {
-                                if (_content.currentSummaryValue.isEmpty &&
-                                    _content
-                                        .currentTranscriptValue.isNotEmpty &&
-                                    !_content.isTranscribing) {
-                                  await _controller
-                                      .summarizeCurrentTranscript();
-                                }
-                                _content.setOutputMode(OutputMode.summary);
-                              }
-                            },
-                            constraints: BoxConstraints(
-                                minHeight: 44, minWidth: minWidth),
-                            borderRadius: BorderRadius.circular(12),
-                            selectedColor: Colors.white,
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                            fillColor: Theme.of(context).colorScheme.primary,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 8),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.short_text),
-                                    SizedBox(width: 8),
-                                    Text("Transcription",
-                                        overflow: TextOverflow.ellipsis,
-                                        softWrap: false),
-                                  ],
-                                ),
-                              ),
-                              Opacity(
-                                opacity: _settings.provider.supportsSummary
-                                    ? 1.0
-                                    : 0.35,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 8),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.summarize),
-                                      SizedBox(width: 8),
-                                      Text("Summary",
-                                          overflow: TextOverflow.ellipsis,
-                                          softWrap: false),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
+                      OutputModeSelector(
+                        selected: _content.outputMode,
+                        busy: busy,
+                        supportsTextGeneration:
+                            _settings.provider.supportsSummary,
+                        onSelected: (mode) =>
+                            unawaited(_selectOutputMode(mode)),
                       ),
                       const SizedBox(height: 12),
                       Center(
@@ -702,13 +637,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             final bool showImage =
                                 _settings.provider.supportsImage &&
                                     !_content.isTranscribing &&
-                                    (_content.isSummaryMode
-                                        ? _content.currentSummaryValue
-                                            .trim()
-                                            .isNotEmpty
-                                        : _content.currentTranscriptValue
-                                            .trim()
-                                            .isNotEmpty);
+                                    _selectedOutputText().trim().isNotEmpty;
                             final bool showBubble = showTts || showImage;
 
                             return AnimatedContainer(
@@ -898,8 +827,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                               enabled: microphoneControlEnabled(
                                                 isRecording:
                                                     _content.isRecording,
-                                                hasActiveApiKey:
-                                                    _settings.hasActiveApiKey,
+                                                hasActiveApiKey: providerReady,
                                                 providerSupportsAudio: _settings
                                                     .provider.supportsAudio,
                                               ),

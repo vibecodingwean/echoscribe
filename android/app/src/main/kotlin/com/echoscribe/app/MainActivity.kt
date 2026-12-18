@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -17,7 +16,6 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private val floatingChannelName = "com.echoscribe.app/floating_dictation"
-    private val keyboardChannelName = "com.echoscribe.app/keyboard_ime"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,43 +24,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, keyboardChannelName)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "syncConfig" -> {
-                        saveConfig(call.arguments)
-                        result.success(null)
-                    }
-                    "getStatus" -> result.success(keyboardStatusMap())
-                    "openInputMethodSettings" -> {
-                        startActivity(
-                            Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                        result.success(null)
-                    }
-                    "openAppSettings" -> {
-                        openAppSettings()
-                        result.success(null)
-                    }
-                    "getVoiceMode" -> {
-                        result.success(NativeDictationConfigStore(this).loadVoiceMode())
-                    }
-                    "setVoiceMode" -> {
-                        val mode = call.arguments?.toString().orEmpty()
-                        NativeDictationConfigStore(this).saveVoiceMode(mode)
-                        notifyNativeConfigChanged()
-                        result.success(NativeDictationConfigStore(this).loadVoiceMode())
-                    }
-                    "setKeyboardLayout" -> {
-                        val layout = call.arguments?.toString().orEmpty()
-                        NativeDictationConfigStore(this).saveKeyboardLayout(layout)
-                        notifyNativeConfigChanged()
-                        result.success(NativeDictationConfigStore(this).loadKeyboardLayout())
-                    }
-                    else -> result.notImplemented()
-                }
-            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, floatingChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -99,25 +60,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun notifyNativeConfigChanged() {
         sendBroadcast(
-            Intent(NativeDictationConfigStore.ACTION_CONFIG_CHANGED).setPackage(packageName),
-        )
-        sendBroadcast(
             Intent(FloatingDictationAccessibilityService.ACTION_CONFIG_CHANGED)
                 .setPackage(packageName),
-        )
-    }
-
-    private fun keyboardStatusMap(): Map<String, Any> {
-        val store = NativeDictationConfigStore(this)
-        val config = store.peek()
-        return mapOf(
-            "isAndroid" to true,
-            "microphoneGranted" to microphoneGranted(),
-            "imeEnabled" to isEchoScribeImeEnabled(),
-            "voiceMode" to store.loadVoiceMode(),
-            "keyboardLayout" to store.loadKeyboardLayout(),
-            "configReady" to (config?.hasUsableProvider() == true),
-            "provider" to (config?.provider ?: ""),
         )
     }
 
@@ -153,15 +97,6 @@ class MainActivity : FlutterFragmentActivity() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
-    }
-
-    private fun isEchoScribeImeEnabled(): Boolean {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        if (imm.enabledInputMethodList.any { com.echoscribe.app.ime.ImeIds.matches(packageName, it.id) }) {
-            return true
-        }
-        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
-        return enabled.split(':').any { com.echoscribe.app.ime.ImeIds.matches(packageName, it) }
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {

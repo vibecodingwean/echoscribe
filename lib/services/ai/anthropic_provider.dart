@@ -20,6 +20,7 @@ class AnthropicProvider implements AiProvider {
     required String model,
     required String targetLanguageCode,
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
   }) {
     return _summary.summarizeAnthropic(
@@ -28,6 +29,7 @@ class AnthropicProvider implements AiProvider {
       model: model,
       targetLanguageCode: targetLanguageCode,
       summaryPrompt: summaryPrompt,
+      polish: polish,
     );
   }
 

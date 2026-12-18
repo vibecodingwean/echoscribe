@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Separate the white lettering from the launcher mask and full-bleed blue background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <group android:translateX="76" android:translateY="94" android:scaleX="0.42" android:scaleY="0.42">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M0,0 H9 V21 C13,17 17,16 22,16 C33,16 39,24 39,37 C39,51 32,59 21,59 C15,59 11,57 8,53 L7,58 H0 Z M9,37 C9,47 12,51 20,51 C26,51 29,46 29,37 C29,28 26,24 20,24 C13,24 9,28 9,37 Z M46,0 H55 V58 H46 Z M64,21 C69,18 75,16 82,16 C93,16 98,21 98,31 V58 H91 L89,53 C86,57 81,59 75,59 C66,59 61,54 61,46 C61,37 68,33 81,32 L89,32 V30 C89,23 82,21 68,27 Z M89,39 H82 C74,39 71,41 71,46 C71,50 73,52 78,52 C85,52 89,48 89,42 Z" />
+    </group>
+    <group android:translateX="123.42" android:translateY="94" android:scaleX="0.42" android:scaleY="0.42">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M0,0 H9 V21 C13,17 17,16 22,16 C33,16 39,24 39,37 C39,51 32,59 21,59 C15,59 11,57 8,53 L7,58 H0 Z M9,37 C9,47 12,51 20,51 C26,51 29,46 29,37 C29,28 26,24 20,24 C13,24 9,28 9,37 Z M46,0 H55 V58 H46 Z M64,21 C69,18 75,16 82,16 C93,16 98,21 98,31 V58 H91 L89,53 C86,57 81,59 75,59 C66,59 61,54 61,46 C61,37 68,33 81,32 L89,32 V30 C89,23 82,21 68,27 Z M89,39 H82 C74,39 71,41 71,46 C71,50 73,52 78,52 C85,52 89,48 89,42 Z" />
+    </group>
+    <group android:translateX="170.84" android:translateY="94" android:scaleX="0.42" android:scaleY="0.42">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M0,0 H9 V21 C13,17 17,16 22,16 C33,16 39,24 39,37 C39,51 32,59 21,59 C15,59 11,57 8,53 L7,58 H0 Z M9,37 C9,47 12,51 20,51 C26,51 29,46 29,37 C29,28 26,24 20,24 C13,24 9,28 9,37 Z M46,0 H55 V58 H46 Z M64,21 C69,18 75,16 82,16 C93,16 98,21 98,31 V58 H91 L89,53 C86,57 81,59 75,59 C66,59 61,54 61,46 C61,37 68,33 81,32 L89,32 V30 C89,23 82,21 68,27 Z M89,39 H82 C74,39 71,41 71,46 C71,50 73,52 78,52 C85,52 89,48 89,42 Z" />
+    </group>
+    <group android:translateX="95" android:translateY="150" android:scaleX="1" android:scaleY="1">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M0,0 H9 V21 C13,17 17,16 22,16 C33,16 39,24 39,37 C39,51 32,59 21,59 C15,59 11,57 8,53 L7,58 H0 Z M9,37 C9,47 12,51 20,51 C26,51 29,46 29,37 C29,28 26,24 20,24 C13,24 9,28 9,37 Z M46,0 H55 V58 H46 Z M64,21 C69,18 75,16 82,16 C93,16 98,21 98,31 V58 H91 L89,53 C86,57 81,59 75,59 C66,59 61,54 61,46 C61,37 68,33 81,32 L89,32 V30 C89,23 82,21 68,27 Z M89,39 H82 C74,39 71,41 71,46 C71,50 73,52 78,52 C85,52 89,48 89,42 Z" />
+    </group>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:pathData="M72,112 H216" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M144,126 V144 M136,136 L144,144 L152,136" />
+</vector>

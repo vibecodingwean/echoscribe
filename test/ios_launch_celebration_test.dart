@@ -28,9 +28,9 @@ void main() {
     expect(find.text('Hello, iPhone!'), findsOneWidget);
     expect(find.text('EchoScribe is now on iOS.'), findsOneWidget);
     expect(find.text('Open in the App Store'), findsOneWidget);
-    expect(find.textContaining('GPT-6.2 Astra Pro'), findsOneWidget);
-    expect(find.textContaining('GPT Image 2.6 Sunburst'), findsOneWidget);
-    expect(find.textContaining('Sharing or clearing'), findsOneWidget);
+    expect(find.textContaining('Polish turns'), findsOneWidget);
+    expect(find.textContaining('Switch between'), findsOneWidget);
+    expect(find.textContaining('Floating dictation'), findsOneWidget);
     await tester.ensureVisible(find.text('Let’s celebrate!'));
     await tester.tap(find.text('Let’s celebrate!'));
     await tester.pumpAndSettle();

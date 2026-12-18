@@ -34,16 +34,22 @@ class ConsentAwareProvider implements AiProvider {
     required String model,
     required String targetLanguageCode,
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
   }) async {
-    await _ensure(AiDataUse.text,
-        'text, URL or webpage content and custom prompts', 'a summary');
+    await _ensure(
+        AiDataUse.text,
+        polish
+            ? 'dictated transcript and custom dictation prompt'
+            : 'text, URL or webpage content and custom prompts',
+        polish ? 'polishing dictated text' : 'a summary');
     return delegate.summarize(
       apiKey: apiKey,
       text: text,
       model: model,
       targetLanguageCode: targetLanguageCode,
       summaryPrompt: summaryPrompt,
+      polish: polish,
       reasoningEffort: reasoningEffort,
     );
   }

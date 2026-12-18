@@ -30,9 +30,9 @@ class GeminiContentText {
     return joined;
   }
 
-  /// Argon REST is a single bounded response; never display a partial answer.
+  /// Carbon REST is a single bounded response; never display a partial answer.
   static String extractForModel(Map<String, dynamic> data, String model) {
-    if (model == 'gemini-4-argon') {
+    if (model == 'gemini-4-carbon') {
       final candidates = data['candidates'];
       final first =
           candidates is List && candidates.isNotEmpty ? candidates.first : null;
@@ -83,7 +83,7 @@ class GeminiContentText {
   }
 
   static Map<String, dynamic> generationConfigForModel(String model) {
-    if (model == 'gemini-4-argon') {
+    if (model == 'gemini-4-carbon') {
       return {
         'generationConfig': {
           // Non-streaming REST cap includes both thinking and visible output.

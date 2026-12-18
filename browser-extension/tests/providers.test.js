@@ -48,17 +48,17 @@ describe('summarizeWithProvider', () => {
     expect(JSON.parse(request.body)).toEqual({ contents: [{ role: 'user', parts: [{ text: 'Prompt' }] }] });
   });
 
-  it('uses Argon low thinking and discards thought or incomplete responses', async () => {
+  it('uses Carbon low thinking and discards thought or incomplete responses', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ candidates: [{
       finishReason: 'STOP', content: { parts: [{ thought: true, text: 'Hidden' }, { text: 'Visible summary' }] }
     }] }));
-    const result = await summarizeWithProvider({ provider: 'gemini', apiKey: 'x', model: 'gemini-4-argon', prompt: 'Prompt', fetchImpl });
+    const result = await summarizeWithProvider({ provider: 'gemini', apiKey: 'x', model: 'gemini-4-carbon', prompt: 'Prompt', fetchImpl });
     expect(result.summary).toBe('Visible summary');
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body).generationConfig).toEqual({
       maxOutputTokens: 32768, thinkingConfig: { thinkingLevel: 'low' }
     });
     fetchImpl.mockResolvedValueOnce(jsonResponse({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'Partial' }] } }] }));
-    await expect(summarizeWithProvider({ provider: 'gemini', apiKey: 'x', model: 'gemini-4-argon', prompt: 'Prompt', fetchImpl }))
+    await expect(summarizeWithProvider({ provider: 'gemini', apiKey: 'x', model: 'gemini-4-carbon', prompt: 'Prompt', fetchImpl }))
       .rejects.toThrow('No partial result');
   });
 

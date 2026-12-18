@@ -17,7 +17,7 @@ function setup() {
     provider: 'gemini',
     models: {
       openai: 'gpt-6-luna', anthropic: 'claude-haiku-5-5',
-      gemini: 'gemini-4-argon', xai: 'grok-4.3'
+      gemini: 'gemini-4-carbon', xai: 'grok-4.3'
     },
     providerConsent: { gemini: true },
     configuredProviders: { openai: false, anthropic: false, gemini: true, xai: false },
@@ -58,9 +58,9 @@ describe('options', () => {
     expect(document.querySelector('#key-status').textContent).toContain('configured');
     expect(modelOptions(document)).toEqual([
       { value: 'gemini-3.8-flash', label: 'Fast — gemini-3.8-flash' },
-      { value: 'gemini-4-argon', label: 'Pro — gemini-4-argon' }
+      { value: 'gemini-4-carbon', label: 'Pro — gemini-4-carbon' }
     ]);
-    expect(document.querySelector('#model').value).toBe('gemini-4-argon');
+    expect(document.querySelector('#model').value).toBe('gemini-4-carbon');
     expect(document.querySelector('#prompt').value).toBe('My custom prompt');
   });
 
@@ -71,7 +71,7 @@ describe('options', () => {
     expect(api.runtime.sendMessage).toHaveBeenCalledWith({ type: 'listModels', provider: 'gemini' });
     expect(modelOptions(document)).toEqual([
       { value: 'gemini-3.8-flash', label: 'Fast — gemini-3.8-flash' },
-      { value: 'gemini-4-argon', label: 'Pro — gemini-4-argon' },
+      { value: 'gemini-4-carbon', label: 'Pro — gemini-4-carbon' },
       { value: 'gemini-api-extra', label: 'API — gemini-api-extra' }
     ]);
     expect(document.querySelector('#fetch-models').textContent).toBe('Model list updated');
@@ -89,13 +89,13 @@ describe('options', () => {
     document.querySelector('#api-key').value = 'placeholder-only';
     const originalSend = api.runtime.sendMessage.getMockImplementation();
     api.runtime.sendMessage.mockImplementation((message) => message.type === 'listModels'
-      ? Promise.resolve({ ok: true, models: ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-5.6-sol', 'gpt-custom'] })
+      ? Promise.resolve({ ok: true, models: ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra', 'gpt-5.6-sol', 'gpt-custom'] })
       : originalSend(message));
 
     await controller.fetchModels();
     expect(modelOptions(document)).toEqual([
       { value: 'gpt-6-luna', label: 'Fast — gpt-6-luna' },
-      { value: 'gpt-6.2-astra', label: 'Pro — gpt-6.2-astra' },
+      { value: 'gpt-6.3-astra', label: 'Pro — gpt-6.3-astra' },
       { value: 'gpt-custom', label: 'API — gpt-custom' }
     ]);
     expect(document.querySelector('#status').textContent).toBe('2 models loaded.');
@@ -153,15 +153,15 @@ describe('options', () => {
     provider.dispatchEvent(new document.defaultView.Event('change'));
     expect(modelOptions(document)).toEqual([
       { value: 'gpt-6-luna', label: 'Fast — gpt-6-luna' },
-      { value: 'gpt-6.2-astra', label: 'Pro — gpt-6.2-astra' }
+      { value: 'gpt-6.3-astra', label: 'Pro — gpt-6.3-astra' }
     ]);
-    model.value = 'gpt-6.2-astra';
+    model.value = 'gpt-6.3-astra';
     provider.value = 'gemini';
     provider.dispatchEvent(new document.defaultView.Event('change'));
-    expect(model.value).toBe('gemini-4-argon');
+    expect(model.value).toBe('gemini-4-carbon');
     provider.value = 'openai';
     provider.dispatchEvent(new document.defaultView.Event('change'));
-    expect(model.value).toBe('gpt-6.2-astra');
+    expect(model.value).toBe('gpt-6.3-astra');
   });
 
   it('resets the prompt and clears local data after confirmation', async () => {

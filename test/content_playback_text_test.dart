@@ -1,8 +1,24 @@
 import 'package:echoscribe/models/enums.dart';
 import 'package:echoscribe/state/content_state.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('selected Polish mode survives launch and uses its own playback text',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final first = ContentState(historyWriter: (_) async {});
+    first.setCurrentTranscript('Raw text', isSource: true);
+    first.setCurrentPolish('Polished text');
+    first.setOutputMode(OutputMode.polish);
+    expect(first.currentPlaybackText, 'Polished text');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final next = ContentState(historyWriter: (_) async {});
+    await next.loadOutputMode();
+    expect(next.outputMode, OutputMode.polish);
+    first.dispose();
+    next.dispose();
+  });
   test('TTS follows the selected transcript or summary', () {
     final content = ContentState(historyWriter: (_) async {});
     addTearDown(content.dispose);

@@ -18,7 +18,7 @@ class GeminiService {
       'https://generativelanguage.googleapis.com/v1beta/interactions';
   static const int _inlineFallbackMaxBytes = 15 * 1024 * 1024;
 
-  /// Interactions API body for `gemini-3.5-transcribe`.
+  /// Interactions API body for `gemini-transcribe-1`.
   /// Official field is `language_codes` (omit/empty = auto). Never `language_hints`.
   static Map<String, dynamic> buildDedicatedTranscriptionRequest({
     required String model,
@@ -310,7 +310,12 @@ class GeminiService {
     final turns = extractSpeakerTurns(payload);
     final plain = extractOutputText(payload);
 
-    if (turns.isNotEmpty) {
+    // Some responses annotate only a portion of the transcript. In that case
+    // the complete text takes precedence over incomplete speaker metadata.
+    final annotatedText = turns.map((turn) => turn.text).join(' ');
+    final annotationsCoverText =
+        plain.isEmpty || annotatedText.trim() == plain.trim();
+    if (turns.isNotEmpty && annotationsCoverText) {
       final formatted = NativeSpeakerFormatter.format(turns);
       if (formatted.isNotEmpty) {
         return SpeakerLabeledTranscript(
@@ -386,9 +391,8 @@ class GeminiService {
         if (annotation is! Map) continue;
         final type = (annotation['type'] ?? '').toString().toLowerCase();
         if (type.isNotEmpty && type != 'word_info' && type != 'word') continue;
-        final text = (annotation['text'] ?? annotation['word'] ?? '')
-            .toString()
-            .trim();
+        final text =
+            (annotation['text'] ?? annotation['word'] ?? '').toString().trim();
         if (text.isEmpty) continue;
         final speakerRaw = annotation['speaker'];
         if (speakerRaw == null) continue;

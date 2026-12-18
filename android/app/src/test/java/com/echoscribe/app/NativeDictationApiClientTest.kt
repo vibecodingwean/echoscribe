@@ -14,7 +14,68 @@ import org.junit.Test
 
 class NativeDictationApiClientTest {
     @Test
-    fun floatingProviderSelectionDoesNotChangeKeyboardAndRequiresSeparateKeys() {
+    fun retainedOpenAiProMigratesOnlyExactPreviousDefault() {
+        for ((saved, expected) in mapOf(
+            "gpt-6.2-astra" to "gpt-6.3-astra",
+            "gpt-6.3-astra" to "gpt-6.3-astra",
+            "gpt-6-luna" to "gpt-6-luna",
+            "gpt-6.2-astra-custom" to "gpt-6.2-astra-custom",
+        )) assertEquals(expected, NativeDictationApiClient.effectiveOpenAiFormattingModel(saved))
+    }
+
+    @Test
+    fun retainedGeminiFileModelMigratesWithoutChangingCustomChoice() {
+        for ((saved, expected) in mapOf(
+            "" to "gemini-transcribe-1",
+            "gemini-3.5-transcribe" to "gemini-transcribe-1",
+            "gemini-transcribe-1" to "gemini-transcribe-1",
+            "custom-gemini" to "custom-gemini",
+        )) assertEquals(expected, NativeDictationApiClient.effectiveGeminiTranscriptionModel(saved))
+    }
+
+    @Test
+    fun migratedGeminiFileModelUsesInteractionsAndPlainDictationText() {
+        val audio = File.createTempFile("echoscribe-gemini-stt-", ".m4a")
+        try {
+            audio.writeBytes(byteArrayOf(1, 2, 3))
+            lateinit var interaction: CapturingConnection
+            val client = NativeDictationApiClient(
+                xaiConfig("gemini-3.5-transcribe").copy(provider = "gemini"),
+                consentCheck = { it == "fileAudio" },
+            ) { url ->
+                if (url.path.endsWith("/interactions")) {
+                    interaction = CapturingConnection(url, 200,
+                        """{"output_text":"unlabeled duplicate","output":{"annotations":[{"type":"word_info","speaker":"spk_1","text":"Hello"},{"type":"word_info","speaker":"spk_2","text":"world"}]}}""")
+                    interaction
+                } else CapturingConnection(url, 200, """{"file":{"uri":"https://example.invalid/audio"}}""")
+            }
+            assertEquals("unlabeled duplicate", client.transcribe(audio))
+            val body = JSONObject(interaction.body.toString(Charsets.UTF_8.name()))
+            assertEquals("gemini-transcribe-1", body.getString("model"))
+            assertEquals("speaker", body.getJSONObject("generation_config")
+                .getJSONObject("transcription_config").getJSONObject("mode").getString("diarization_mode"))
+        } finally { audio.delete() }
+    }
+
+    @Test
+    fun geminiFileUriResponseKeepsOnePlainCopyOfRealResponseShape() {
+        val audio = File.createTempFile("echoscribe-gemini-stt-", ".m4a")
+        try {
+            audio.writeBytes(byteArrayOf(1, 2, 3))
+            val client = NativeDictationApiClient(
+                xaiConfig("gemini-transcribe-1").copy(provider = "gemini"),
+                consentCheck = { it == "fileAudio" },
+            ) { url ->
+                if (url.path.endsWith("/interactions")) CapturingConnection(url, 200,
+                    """{"steps":[{"content":[{"type":"text","text":"Am 22. Juli 2026 prüft EchoScribe in Berlin.","annotations":[{"type":"word_info","speaker":"spk:0","text":"Am 22."},{"type":"word_info","speaker":"spk:0","text":"Juli 2026 prüft EchoScribe in Berlin."}]}]}],"status":"completed"}""")
+                else CapturingConnection(url, 200, """{"file":{"uri":"https://example.invalid/audio"}}""")
+            }
+            assertEquals("Am 22. Juli 2026 prüft EchoScribe in Berlin.", client.transcribe(audio))
+        } finally { audio.delete() }
+    }
+
+    @Test
+    fun floatingProviderSelectionRequiresSeparateKeys() {
         val config = xaiConfig("grok-voice-transcribe-2.0").copy(
             floatingEnabled = true,
             floatingSttProvider = "elevenLabs",
@@ -32,8 +93,6 @@ class NativeDictationApiClientTest {
         assertEquals("elevenLabs", config.floatingTranscriptionConfig().provider)
         assertEquals("anthropic", config.floatingFormattingConfig().provider)
         assertTrue(config.isReadyForFloatingDictation())
-        assertTrue(config.hasUsableProvider())
-        assertTrue(config.copy(floatingEnabled = false).hasUsableProvider())
         assertEquals(false, config.copy(floatingEnabled = false).isReadyForFloatingDictation())
         assertEquals(false, config.copy(floatingLlmApiKey = "").isReadyForFloatingDictation())
         assertTrue(config.copy(floatingLlmApiKey = "", floatingPostprocessEnabled = false).isReadyForFloatingDictation())
@@ -92,8 +151,8 @@ class NativeDictationApiClientTest {
     }
 
     @Test
-    fun geminiFormattingRequestUsesArgonConfigButKeepsLegacyAndFastContract() {
-        for (model in listOf("gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.8-flash")) {
+    fun geminiFormattingRequestUsesCarbonConfigButKeepsLegacyAndFastContract() {
+        for (model in listOf("gemini-4-carbon", "gemini-3.1-pro-preview", "gemini-3.8-flash")) {
             val body = NativeDictationApiClient.buildGeminiFormattingRequest(model, "System", "User")
             val expected = JSONObject().put(
                 "systemInstruction",
@@ -104,7 +163,7 @@ class NativeDictationApiClientTest {
                     "parts", org.json.JSONArray().put(JSONObject().put("text", "User")),
                 )),
             )
-            if (model == "gemini-4-argon") {
+            if (model == "gemini-4-carbon") {
                 expected.put("generationConfig", JSONObject().put("maxOutputTokens", 32768).put(
                     "thinkingConfig", JSONObject().put("thinkingLevel", "low"),
                 ))
@@ -119,7 +178,7 @@ class NativeDictationApiClientTest {
 
     @Test
     fun geminiFormattingAndImeRewriteUseSelectedModel() {
-        for (model in listOf("gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.8-flash", "custom-gemini-model")) {
+        for (model in listOf("gemini-4-carbon", "gemini-3.1-pro-preview", "gemini-3.8-flash", "custom-gemini-model")) {
             val config = xaiConfig("").copy(provider = "gemini", formattingModel = model)
             lateinit var request: CapturingConnection
             val client = NativeDictationApiClient(config, consentCheck = { _ -> true }) { url ->
@@ -130,7 +189,7 @@ class NativeDictationApiClientTest {
                 assertThrows(IllegalStateException::class.java) {
                     if (rewrite) client.rewrite("System", "User") else client.format("User")
                 }
-                val effective = if (model == "gemini-3.1-pro-preview") "gemini-4-argon" else model
+                val effective = NativeDictationApiClient.effectiveGeminiFormattingModel(model)
                 assertTrue(request.url.toString().contains("/$effective:generateContent"))
                 val body = JSONObject(request.body.toString(Charsets.UTF_8.name()))
                 assertTrue(body.has("generationConfig"))
@@ -165,9 +224,9 @@ class NativeDictationApiClientTest {
     }
 
     @Test
-    fun argonFormattingKeepsAllVisiblePartsWhileLegacyExtractionIsUnchanged() {
+    fun carbonFormattingKeepsAllVisiblePartsWhileLegacyExtractionIsUnchanged() {
         val response = """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"Reasoning"},{"text":"First"},{"text":"Second"}]}}]}"""
-        for ((model, expected) in mapOf("gemini-4-argon" to "First\nSecond", "gemini-3.8-flash" to "First")) {
+        for ((model, expected) in mapOf("gemini-4-carbon" to "First\nSecond", "gemini-3.8-flash" to "First")) {
             val client = NativeDictationApiClient(
                 xaiConfig("").copy(provider = "gemini", formattingModel = model),
             consentCheck = { _ -> true },
@@ -178,11 +237,11 @@ class NativeDictationApiClientTest {
     }
 
     @Test
-    fun argonFormattingRejectsTruncationAndMissingCompletionEvenWithVisibleText() {
+    fun carbonFormattingRejectsTruncationAndMissingCompletionEvenWithVisibleText() {
         for (reason in listOf("MAX_TOKENS", "SAFETY", "")) {
             val response = """{"candidates":[{"finishReason":"$reason","content":{"parts":[{"text":"Incomplete"}]}}]}"""
             val client = NativeDictationApiClient(
-                xaiConfig("").copy(provider = "gemini", formattingModel = "gemini-4-argon"),
+                xaiConfig("").copy(provider = "gemini", formattingModel = "gemini-4-carbon"),
             consentCheck = { _ -> true },
             ) { url -> CapturingConnection(url, 200, response) }
             assertThrows(IllegalStateException::class.java) { client.format("Raw text") }
@@ -192,7 +251,7 @@ class NativeDictationApiClientTest {
 
     @Test
     fun retainedNativeFormattingMigratesOnlyExactOldPro() {
-        for ((saved, expected) in mapOf("" to "gemini-3.8-flash", "gemini-3.1-pro-preview" to "gemini-4-argon",
+        for ((saved, expected) in mapOf("" to "gemini-3.8-flash", "gemini-3.1-pro-preview" to "gemini-4-carbon", "gemini-4-argon" to "gemini-4-carbon",
             "gemini-3.8-flash" to "gemini-3.8-flash", "my-custom-model" to "my-custom-model",
             "gemini-3.1-pro-preview-custom" to "gemini-3.1-pro-preview-custom")) {
             assertEquals(expected, NativeDictationApiClient.effectiveGeminiFormattingModel(saved))
@@ -238,7 +297,6 @@ class NativeDictationApiClientTest {
     }
 
     private fun xaiConfig(model: String) = NativeDictationConfig(
-        enabled = true,
         floatingEnabled = false,
         provider = "xai",
         brandName = "Grok",

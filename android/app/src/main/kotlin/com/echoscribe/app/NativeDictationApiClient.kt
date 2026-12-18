@@ -30,8 +30,19 @@ class NativeDictationApiClient(
 
         fun effectiveGeminiFormattingModel(model: String): String = when (model) {
             // Retained native settings can be used before Flutter next syncs them.
-            "gemini-3.1-pro-preview" -> "gemini-4-argon"
+            "gemini-3.1-pro-preview", "gemini-4-argon" -> "gemini-4-carbon"
             "" -> "gemini-3.8-flash"
+            else -> model
+        }
+
+        fun effectiveGeminiTranscriptionModel(model: String): String = when (model) {
+            // Native settings can outlive a Flutter settings sync after an upgrade.
+            "", "gemini-3.5-transcribe" -> "gemini-transcribe-1"
+            else -> model
+        }
+
+        fun effectiveOpenAiFormattingModel(model: String): String = when (model) {
+            "gpt-6.2-astra" -> "gpt-6.3-astra"
             else -> model
         }
 
@@ -49,7 +60,7 @@ class NativeDictationApiClient(
                             .put("parts", JSONArray().put(JSONObject().put("text", userPrompt))),
                     ),
                 )
-            if (model == "gemini-4-argon") {
+            if (model == "gemini-4-carbon") {
                 body.put(
                     "generationConfig",
                     JSONObject().put("maxOutputTokens", 32768).put(
@@ -292,7 +303,7 @@ class NativeDictationApiClient(
             "https://generativelanguage.googleapis.com/v1beta/$name"
         }
 
-        val model = config.transcriptionModel.ifBlank { "gemini-3.5-transcribe" }
+        val model = effectiveGeminiTranscriptionModel(config.transcriptionModel)
         if (isGeminiDedicatedTranscribe(model)) {
             val body = JSONObject()
                 .put("model", model)
@@ -368,8 +379,8 @@ class NativeDictationApiClient(
     }
 
     private fun isGeminiDedicatedTranscribe(model: String): Boolean {
-        val id = model.lowercase()
-        return id.contains("3.5-transcribe") && !id.contains("-live")
+        val id = model.trim().lowercase().removePrefix("models/")
+        return id == "gemini-transcribe-1" || id == "gemini-3.5-transcribe"
     }
 
     private fun extractGeminiInteractionsText(json: JSONObject): String {
@@ -386,6 +397,15 @@ class NativeDictationApiClient(
                 }
             }
         }
+        if (texts.isEmpty()) {
+            val outputs = json.optJSONArray("outputs") ?: json.optJSONArray("output")
+            if (outputs != null) for (i in 0 until outputs.length()) {
+                val text = outputs.optJSONObject(i)?.optString("text").orEmpty().trim()
+                if (text.isNotBlank()) texts.add(text)
+            }
+            val single = json.optJSONObject("output")?.optString("text").orEmpty().trim()
+            if (single.isNotBlank()) texts.add(single)
+        }
         return texts.joinToString("\n").trim()
     }
 
@@ -399,7 +419,7 @@ class NativeDictationApiClient(
             .put(JSONObject().put("role", "system").put("content", systemPrompt))
             .put(JSONObject().put("role", "user").put("content", userPrompt))
         val body = JSONObject()
-            .put("model", config.formattingModel)
+            .put("model", if (config.provider == "openai") effectiveOpenAiFormattingModel(config.formattingModel) else config.formattingModel)
             .put("messages", messages)
         if (includeReasoning && config.reasoningEffort.isNotBlank()) {
             body.put("reasoning_effort", config.reasoningEffort)
@@ -486,12 +506,12 @@ class NativeDictationApiClient(
             headers = mapOf("Content-Type" to "application/json"),
             body = body,
         )
-        if (model == "gemini-4-argon" &&
+        if (model == "gemini-4-carbon" &&
             json.optJSONArray("candidates")?.optJSONObject(0)?.optString("finishReason") != "STOP"
         ) {
             throw IllegalStateException("Gemini did not complete the answer. No partial result was used.")
         }
-        val text = extractGeminiText(json, allParts = model == "gemini-4-argon").trim()
+        val text = extractGeminiText(json, allParts = model == "gemini-4-carbon").trim()
         if (text.isBlank()) throw IllegalStateException("AI rewrite returned empty text")
         return text
     }

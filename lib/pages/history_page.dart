@@ -14,16 +14,30 @@ void loadHistoryItemForProvider({
 }) {
   content.clearLog();
   content.setActiveHistory(item.id);
-  final hasSummary =
-      item.mode == OutputMode.summary.name || item.summary != null;
+  content.setCurrentTranscript(item.transcript ?? item.text, isSource: true);
+  if (item.rawTranscript != null) {
+    content.setSourceTranscript(item.rawTranscript!);
+  }
+  content.setCurrentPolish(
+      item.polish ?? (item.mode == OutputMode.polish.name ? item.text : ''));
+  content.setCurrentSummary(item.summary ?? '');
+  if ((item.mode == OutputMode.polish.name ||
+          (item.mode == null && (item.polish?.trim().isNotEmpty ?? false))) &&
+      settings.provider.supportsSummary) {
+    content.setOutputMode(OutputMode.polish);
+    return;
+  }
+  final hasSummary = item.mode == OutputMode.summary.name ||
+      (item.mode == null && (item.summary?.trim().isNotEmpty ?? false));
   if (hasSummary && settings.provider.supportsSummary) {
-    content.setCurrentTranscript(item.transcript ?? item.text);
     content.setCurrentSummary(item.summary ?? item.text);
     content.setOutputMode(OutputMode.summary);
     return;
   }
-  content.setCurrentTranscript(item.transcript ?? item.text);
-  content.setCurrentSummary('');
+  if (!settings.provider.supportsSummary) {
+    content.setCurrentSummary('');
+    content.setCurrentPolish('');
+  }
   content.setOutputMode(OutputMode.transcription);
 }
 

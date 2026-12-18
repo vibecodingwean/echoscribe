@@ -398,7 +398,7 @@ def build_gemini_interactions_request(
 
 def is_gemini_dedicated_transcribe_model(model: str) -> bool:
     normalized = model.strip().lower()
-    return "3.5-transcribe" in normalized and "-live" not in normalized
+    return normalized in {"gemini-transcribe-1", "gemini-3.5-transcribe"}
 
 
 def normalize_speaker_label(raw: str) -> str:

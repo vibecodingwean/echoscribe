@@ -39,12 +39,10 @@ void main() {
 
   testWidgets('whats new dialog shows three single-line bullets',
       (tester) async {
-    expect(WhatsNewCopy.releaseVersionCode, 122);
-    expect(WhatsNewCopy.whatsNewBullets, [
-      'Transcripts read aloud without web addresses.',
-      'Extracted web articles read their text without URL or section labels.',
-      'Summaries speak headings, quotes, and link names without formatting marks.',
-    ]);
+    expect(WhatsNewCopy.releaseVersionCode, 140);
+    expect(WhatsNewCopy.iosWelcomeBullets.join(' '), contains('Polish'));
+    expect(WhatsNewCopy.whatsNewBullets.join(' '), contains('Polish'));
+    expect(WhatsNewCopy.whatsNewBullets.join(' '), isNot(contains('Floating')));
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(

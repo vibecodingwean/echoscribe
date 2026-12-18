@@ -58,7 +58,7 @@ void main() {
       settings.transcriptionModel,
       AiModelConfig.geminiTranscriptionFast,
     );
-    expect(settings.transcriptionModel, 'gemini-3.5-transcribe');
+    expect(settings.transcriptionModel, 'gemini-transcribe-1');
     expect(settings.reasoningEffort, isNull);
     expect(settings.imageModel, AiModelConfig.geminiImagePro);
     expect(settings.ttsVoice, 'Zephyr');

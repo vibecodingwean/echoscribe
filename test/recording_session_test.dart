@@ -14,6 +14,8 @@ void main() {
         translationModel: '',
         summaryModel: '',
         reasoningEffort: null,
+        outputMode: OutputMode.transcription,
+        dictationPrompt: 'prompt',
       );
       final session = ActiveRecordingSession(metadata);
 
@@ -33,6 +35,8 @@ void main() {
           translationModel: '',
           summaryModel: '',
           reasoningEffort: null,
+          outputMode: OutputMode.transcription,
+          dictationPrompt: 'prompt',
         ),
       );
 
@@ -55,6 +59,8 @@ void main() {
           translationModel: 'translation-model',
           summaryModel: 'summary-model',
           reasoningEffort: null,
+          outputMode: OutputMode.transcription,
+          dictationPrompt: 'prompt',
         ),
       )..markRealtimeConnected();
 

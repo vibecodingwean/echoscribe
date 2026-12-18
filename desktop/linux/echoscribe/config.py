@@ -20,11 +20,12 @@ DEFAULT_LOCAL_AI_WHISPER_URL = "http://127.0.0.1:8000/v1/audio/transcriptions"
 
 # Only applied to gemini.transcription_model — never to summary/translation models.
 DEPRECATED_GEMINI_TRANSCRIPTION_MODELS = {
-    "gemini-3.1-flash-lite": "gemini-3.5-transcribe",  # model-migration-ok
-    "gemini-3.6-flash": "gemini-3.5-transcribe",  # model-migration-ok
-    "gemini-3.7-flash": "gemini-3.5-transcribe",  # model-migration-ok
-    "gemini-3.8-flash": "gemini-3.5-transcribe",  # model-migration-ok
-    "gemini-3.1-pro-preview": "gemini-3.5-transcribe",  # model-migration-ok
+    "gemini-3.1-flash-lite": "gemini-transcribe-1",  # model-migration-ok
+    "gemini-3.6-flash": "gemini-transcribe-1",  # model-migration-ok
+    "gemini-3.7-flash": "gemini-transcribe-1",  # model-migration-ok
+    "gemini-3.8-flash": "gemini-transcribe-1",  # model-migration-ok
+    "gemini-3.1-pro-preview": "gemini-transcribe-1",  # model-migration-ok
+    "gemini-3.5-transcribe": "gemini-transcribe-1",  # model-migration-ok
 }
 
 
@@ -42,7 +43,7 @@ DEFAULTS: dict[str, Any] = {
     "gemini": {
         "api_key": "",
         "api_key_env": "GEMINI_API_KEY",
-        "transcription_model": "gemini-3.5-transcribe",
+        "transcription_model": "gemini-transcribe-1",
         "target_language": "auto",
     },
     "xai": {

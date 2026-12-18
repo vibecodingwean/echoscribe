@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:echoscribe/config/prompts.dart';
 import 'package:echoscribe/services/debug_console.dart';
@@ -22,7 +23,12 @@ class SummaryService {
       '"## <emoji> <1–3 word title>" heading. Add further headings only for '
       'distinct aspects actually present in the transcript.';
 
-  String _summarySystemPrompt(String langHint, {String? summaryPrompt}) {
+  String _summarySystemPrompt(String langHint,
+      {String? summaryPrompt, bool polish = false}) {
+    if (polish) {
+      return 'You edit dictated text for direct use. Follow the provided rewriting instructions exactly. '
+          'Preserve the intended meaning and input language. Return only the revised text.';
+    }
     final headingRule = SpeakerAwareSummary.usesDefaultPrompt(summaryPrompt)
         ? '$_defaultHeadingDirective\n'
         : '';
@@ -37,7 +43,10 @@ class SummaryService {
         'Output only the requested summary, without a preface or meta commentary.';
   }
 
-  String _languageDirective(String code) {
+  String _languageDirective(String code, {bool polish = false}) {
+    if (polish) {
+      return 'Language rule: Keep the input language; for mixed or unclear input, use the dominant language.';
+    }
     // If a manual target is set, instruct explicit language; otherwise mirror input language.
     if (code.isNotEmpty && code != 'auto') {
       final name = targetLanguageName(code);
@@ -57,7 +66,9 @@ class SummaryService {
   String _resolveSummaryPrompt({
     required String text,
     String? summaryPrompt,
+    bool polish = false,
   }) {
+    if (polish) return summaryPrompt?.trim() ?? kDefaultDictationPrompt;
     return SpeakerAwareSummary.resolvePrompt(
       text: text,
       summaryPrompt: summaryPrompt,
@@ -71,15 +82,17 @@ class SummaryService {
     String model = AiModelConfig.openAiSummaryFast,
     String targetLanguageCode = 'auto',
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort = AiModelConfig.openAiReasoningEffortFast,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return trimmed;
 
-    final langHint = _languageDirective(targetLanguageCode);
+    final langHint = _languageDirective(targetLanguageCode, polish: polish);
     final resolved = _resolveSummaryPrompt(
       text: trimmed,
       summaryPrompt: summaryPrompt,
+      polish: polish,
     );
     final prompt = _buildPrompt(
       basePrompt: resolved,
@@ -97,8 +110,8 @@ class SummaryService {
       'messages': [
         {
           'role': 'system',
-          'content':
-              _summarySystemPrompt(langHint, summaryPrompt: summaryPrompt)
+          'content': _summarySystemPrompt(langHint,
+              summaryPrompt: summaryPrompt, polish: polish)
         },
         {'role': 'user', 'content': prompt},
       ],
@@ -165,17 +178,19 @@ class SummaryService {
     String model = AiModelConfig.localAiLlmModel,
     String targetLanguageCode = 'auto',
     String? summaryPrompt,
+    bool polish = false,
   }) async {
-    final trimmed = _limitLocalAiInput(text.trim());
+    final trimmed = polish ? text.trim() : _limitLocalAiInput(text.trim());
     if (trimmed.isEmpty) return trimmed;
     if (endpoint.trim().isEmpty) {
       throw const AppException('Local AI LLM URL is not configured.');
     }
 
-    final langHint = _languageDirective(targetLanguageCode);
+    final langHint = _languageDirective(targetLanguageCode, polish: polish);
     final basePrompt = _resolveSummaryPrompt(
       text: trimmed,
       summaryPrompt: summaryPrompt,
+      polish: polish,
     );
     var prompt = _buildPrompt(
       basePrompt: basePrompt,
@@ -183,7 +198,7 @@ class SummaryService {
       text: trimmed,
     );
     final useDefaultHeadings =
-        SpeakerAwareSummary.usesDefaultPrompt(summaryPrompt);
+        !polish && SpeakerAwareSummary.usesDefaultPrompt(summaryPrompt);
     if (useDefaultHeadings) {
       prompt = '$_localAiFormattingRule\n\n$prompt';
     }
@@ -192,21 +207,25 @@ class SummaryService {
     final headers = {
       'Content-Type': 'application/json',
     };
+    final estimatedInputTokens = (trimmed.length / 3).ceil();
+    final polishOutputTokens = math.max(1024, estimatedInputTokens + 256);
+    final polishContextTokens =
+        math.max(4096, estimatedInputTokens + polishOutputTokens + 512);
     final body = json.encode({
       'model': model,
       'stream': false,
       'think': false,
       'options': {
-        'num_ctx': 2048,
-        'num_predict': _localAiMaxOutputTokens,
+        'num_ctx': polish ? polishContextTokens : 2048,
+        'num_predict': polish ? polishOutputTokens : _localAiMaxOutputTokens,
         'temperature': 0.2,
       },
       'messages': [
         {
           'role': 'system',
-          'content':
-              _summarySystemPrompt(langHint, summaryPrompt: summaryPrompt) +
-                  (useDefaultHeadings ? ' $_localAiFormattingRule' : ''),
+          'content': _summarySystemPrompt(langHint,
+                  summaryPrompt: summaryPrompt, polish: polish) +
+              (useDefaultHeadings ? ' $_localAiFormattingRule' : ''),
         },
         {'role': 'user', 'content': prompt},
       ],
@@ -251,6 +270,13 @@ class SummaryService {
       title: 'API response (Local AI summary)',
     );
     if (res.statusCode >= 200 && res.statusCode < 300) {
+      if (polish) {
+        final response = json.decode(res.body) as Map<String, dynamic>;
+        if (response['done_reason'] == 'length') {
+          throw const AppException(
+              'Local AI stopped before finishing the polished text. Try a shorter recording or a model with more context.');
+        }
+      }
       return LocalAiResponseParser.ollamaMessageContent(res.body);
     }
 
@@ -283,6 +309,7 @@ class SummaryService {
     String model = AiModelConfig.geminiSummaryFast,
     String targetLanguageCode = 'auto',
     String? summaryPrompt,
+    bool polish = false,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return trimmed;
@@ -362,10 +389,11 @@ class SummaryService {
       );
     }
 
-    final langHint = _languageDirective(targetLanguageCode);
+    final langHint = _languageDirective(targetLanguageCode, polish: polish);
     final basePrompt = _resolveSummaryPrompt(
       text: trimmed,
       summaryPrompt: summaryPrompt,
+      polish: polish,
     );
     final prompt = _buildPrompt(
       basePrompt: basePrompt,
@@ -377,7 +405,7 @@ class SummaryService {
       return await callGemini(prompt);
     } catch (e) {
       // If the input is a URL, retry with a URL-safe best-effort prompt (no external fetching implied)
-      if (looksLikeUrl(trimmed)) {
+      if (!polish && looksLikeUrl(trimmed)) {
         final urlOnlyPrompt = _buildPrompt(
           basePrompt: kDefaultUrlSummaryPrompt,
           langHint: langHint,
@@ -400,15 +428,17 @@ class SummaryService {
     String model = AiModelConfig.xaiSummaryFast,
     String targetLanguageCode = 'auto',
     String? summaryPrompt,
+    bool polish = false,
     String? reasoningEffort,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return trimmed;
 
-    final langHint = _languageDirective(targetLanguageCode);
+    final langHint = _languageDirective(targetLanguageCode, polish: polish);
     final basePrompt = _resolveSummaryPrompt(
       text: trimmed,
       summaryPrompt: summaryPrompt,
+      polish: polish,
     );
     final prompt = _buildPrompt(
       basePrompt: basePrompt,
@@ -426,8 +456,8 @@ class SummaryService {
       'messages': [
         {
           'role': 'system',
-          'content':
-              _summarySystemPrompt(langHint, summaryPrompt: summaryPrompt)
+          'content': _summarySystemPrompt(langHint,
+              summaryPrompt: summaryPrompt, polish: polish)
         },
         {'role': 'user', 'content': prompt},
       ],
@@ -494,14 +524,16 @@ class SummaryService {
     String model = AiModelConfig.anthropicSummaryFast,
     String targetLanguageCode = 'auto',
     String? summaryPrompt,
+    bool polish = false,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return trimmed;
 
-    final langHint = _languageDirective(targetLanguageCode);
+    final langHint = _languageDirective(targetLanguageCode, polish: polish);
     final basePrompt = _resolveSummaryPrompt(
       text: trimmed,
       summaryPrompt: summaryPrompt,
+      polish: polish,
     );
     final prompt = _buildPrompt(
       basePrompt: basePrompt,
@@ -514,8 +546,8 @@ class SummaryService {
       apiKey: apiKey,
       model: model,
       prompt: prompt,
-      systemPrompt:
-          _summarySystemPrompt(langHint, summaryPrompt: summaryPrompt),
+      systemPrompt: _summarySystemPrompt(langHint,
+          summaryPrompt: summaryPrompt, polish: polish),
     );
   }
 }
